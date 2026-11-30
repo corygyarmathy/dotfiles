@@ -5,8 +5,8 @@
 # - Integrations for what is actually in the house: Philips Hue (via the Hue
 #   Bridge), IKEA TRÅDFRI (via the TRÅDFRI gateway), TP-Link Kasa plugs, the
 #   Samsung TV and Music Frame (Samsung TV, SmartThings, DLNA, Cast), the
-#   UniFi network, Seeley MagIQtouch climate controllers and the Everything
-#   Presence Lite mmWave sensor (ESPHome)
+#   UniFi network, Seeley MagIQtouch climate controllers, the Everything
+#   Presence Lite mmWave sensor (ESPHome) and AirGradient air monitors
 # - Matter, for the LIFX bulbs, which join over Wi-Fi (no Thread). Home
 #   Assistant's `matter` integration is only a client: the Matter controller
 #   itself is matterjs-server, run alongside it on loopback
@@ -116,7 +116,12 @@
 #  10. Everything Presence Lite: once it is on the Wi-Fi, accept it under
 #      Settings → Devices & services → Discovered, or Add → ESPHome with its
 #      IP and the default port 6053.
-#  11. Mobile: install the Home Assistant app and point it at
+#  11. AirGradient: accept each monitor under Settings → Devices & services →
+#      Discovered, or Add → AirGradient with its IP. It needs firmware 3.1.1
+#      or later. Readings work either way, but a monitor already configured
+#      from the AirGradient dashboard stays under its control; set its
+#      "Configuration source" to Local to change settings from here.
+#  12. Mobile: install the Home Assistant app and point it at
 #      https://home.<domain>. It works on the LAN only unless the host sets
 #      `cg.publish.home-assistant.localOnly = false`.
 {
@@ -234,6 +239,8 @@ in
             "matter"
 
             "esphome"
+
+            "airgradient"
 
             "apple_tv"
             "ipp"

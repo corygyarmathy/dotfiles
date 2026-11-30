@@ -225,6 +225,7 @@
           "hue", "tradfri", "tplink",
           "cast", "dlna_dmr", "samsungtv", "smartthings", "unifi", "unifi_discovery",
           "esphome",
+          "airgradient",
           "apple_tv", "ipp", "thread",
           "adguard", "jellyfin", "ntfy", "qbittorrent", "radarr", "sonarr",
           "adaptive_lighting", "magiqtouch", "opensprinkler",
