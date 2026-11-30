@@ -165,6 +165,10 @@ in
         # and paired again.
         "/var/lib/private/matterjs-server"
 
+        # Room layouts drawn in the Zone Configurator (also a DynamicUser
+        # service). The sensor holds its zones, but not the room around them.
+        "/var/lib/private/everything-presence-zone-configurator"
+
         # Digital garden publication dates. The vault, staging and built site
         # all regenerate from Obsidian Sync / the filter, but dates.json records
         # the first day each note was published and exists nowhere else. Back up
@@ -338,6 +342,7 @@ in
 
     immich.enable = false;
     home-assistant.enable = true;
+    everything-presence-zone-configurator.enable = true;
     miniflux.enable = true;
     wallabag.enable = true;
 

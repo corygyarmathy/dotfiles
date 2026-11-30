@@ -441,6 +441,7 @@ in
   # generated inside the check rather than checked in.
   fmt-gate = import ./fmt-gate.nix { inherit pkgs self; };
   grafana = testLib.mkTest ./grafana.nix;
+  everything-presence-zone-configurator = testLib.mkTest ./everything-presence-zone-configurator.nix;
   home-assistant = testLib.mkTest ./home-assistant.nix;
   host-alive = testLib.mkTest ./host-alive.nix;
   matrix-display = testLib.mkTest (import ./matrix-display.nix { inherit pkgs; });

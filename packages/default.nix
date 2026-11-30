@@ -70,6 +70,11 @@ in
   # Seeley MagIQtouch custom component for Home Assistant
   ha-magiqtouch = pkgs.callPackage ./ha-magiqtouch { inherit nix-update; };
 
+  # Zone editor for the Everything Presence mmWave sensors
+  everything-presence-zone-configurator = pkgs.callPackage ./everything-presence-zone-configurator {
+    inherit nix-update;
+  };
+
   # HUB75 LED matrix driver for rpi01's Adafruit RGB Matrix Bonnet
   rpi-rgb-led-matrix = pkgs.callPackage ./rpi-rgb-led-matrix { inherit nix-update; };
 
