@@ -1,12 +1,6 @@
 # Custom packages
 # Build with: nix build .#packageName
-pkgs:
-let
-  # Patched for lazy trees; passed to the packages that update through
-  # update-via-nix-update.sh. Internal, so not a flake output.
-  nix-update = pkgs.callPackage ./nix-update { };
-in
-{
+pkgs: {
   # NixOS upgrade management scripts
   nixos-upgrade-scripts = pkgs.callPackage ./nixos-upgrade-scripts { };
 
@@ -17,7 +11,7 @@ in
   nixos-remote-install = pkgs.callPackage ./nixos-remote-install { };
 
   # Commercial skip
-  comskip = pkgs.callPackage ./comskip { inherit nix-update; };
+  comskip = pkgs.callPackage ./comskip { };
 
   # Argtable2 (dependency for comskip)
   argtable2 = pkgs.callPackage ./argtable2 { };
@@ -68,7 +62,7 @@ in
   caddy-with-plugins = pkgs.callPackage ./caddy-with-plugins { };
 
   # Seeley MagIQtouch custom component for Home Assistant
-  ha-magiqtouch = pkgs.callPackage ./ha-magiqtouch { inherit nix-update; };
+  ha-magiqtouch = pkgs.callPackage ./ha-magiqtouch { };
 
   # Zone editor for the Everything Presence mmWave sensors
   everything-presence-zone-configurator = pkgs.callPackage ./everything-presence-zone-configurator {
@@ -76,7 +70,7 @@ in
   };
 
   # HUB75 LED matrix driver for rpi01's Adafruit RGB Matrix Bonnet
-  rpi-rgb-led-matrix = pkgs.callPackage ./rpi-rgb-led-matrix { inherit nix-update; };
+  rpi-rgb-led-matrix = pkgs.callPackage ./rpi-rgb-led-matrix { };
 
   # Example custom package:
   # bootdevcli = pkgs.callPackage ./bootdevcli {};
