@@ -5,7 +5,8 @@
 # - Integrations for what is actually in the house: Philips Hue (via the Hue
 #   Bridge), IKEA TRÅDFRI (via the TRÅDFRI gateway), TP-Link Kasa plugs, the
 #   Samsung TV and Music Frame (Samsung TV, SmartThings, DLNA, Cast), the
-#   UniFi network and Seeley MagIQtouch climate controllers
+#   UniFi network, Seeley MagIQtouch climate controllers and the Everything
+#   Presence Lite mmWave sensor (ESPHome)
 # - Matter, for the LIFX bulbs, which join over Wi-Fi (no Thread). Home
 #   Assistant's `matter` integration is only a client: the Matter controller
 #   itself is matterjs-server, run alongside it on loopback
@@ -112,7 +113,10 @@
 #      the phone's Bluetooth and hands it to this server - the host itself
 #      has no Bluetooth. A bulb already in another Matter ecosystem is
 #      shared from that app with a pairing code instead.
-#  10. Mobile: install the Home Assistant app and point it at
+#  10. Everything Presence Lite: once it is on the Wi-Fi, accept it under
+#      Settings → Devices & services → Discovered, or Add → ESPHome with its
+#      IP and the default port 6053.
+#  11. Mobile: install the Home Assistant app and point it at
 #      https://home.<domain>. It works on the LAN only unless the host sets
 #      `cg.publish.home-assistant.localOnly = false`.
 {
@@ -228,6 +232,8 @@ in
             "unifi_discovery"
 
             "matter"
+
+            "esphome"
 
             "apple_tv"
             "ipp"
