@@ -65,6 +65,7 @@ let
     "kavita"
     "audiobookshelf"
     "home"
+    "presence"
   ];
 
   # Services fronted by the storage host's own Caddy.
