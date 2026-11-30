@@ -248,6 +248,7 @@
     "i2c" # for ddcutil (cg.ddc)
     "docker"
     "input" # for evdev keyboard monitoring (cg.ergodox)
+    "dialout" # for flashing ESP32 boards over USB serial
   ];
 
   # Home-manager configuration for this user
