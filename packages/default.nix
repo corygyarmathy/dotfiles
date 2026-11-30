@@ -65,9 +65,9 @@ pkgs: {
   ha-magiqtouch = pkgs.callPackage ./ha-magiqtouch { };
 
   # Zone editor for the Everything Presence mmWave sensors
-  everything-presence-zone-configurator = pkgs.callPackage ./everything-presence-zone-configurator {
-    inherit nix-update;
-  };
+  everything-presence-zone-configurator =
+    pkgs.callPackage ./everything-presence-zone-configurator
+      { };
 
   # HUB75 LED matrix driver for rpi01's Adafruit RGB Matrix Bonnet
   rpi-rgb-led-matrix = pkgs.callPackage ./rpi-rgb-led-matrix { };
