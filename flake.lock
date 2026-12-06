@@ -469,11 +469,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795265890,
-        "narHash": "sha256-RR52xVee9MDeacXQ8x8YXr9RGL4dStrltg38flYly9Q=",
+        "lastModified": 1796557976,
+        "narHash": "sha256-m91Js/Udpnvcts6d6lj2Dw7stQSlOxe+PBkpcuzwo3s=",
         "owner": "corygyarmathy",
         "repo": "matrix-display",
-        "rev": "0a54654842cb159a60f7291d8dc9a215a3847672",
+        "rev": "4f961e683c64b6c7c40be7e50d77784bc781d246",
         "type": "github"
       },
       "original": {
