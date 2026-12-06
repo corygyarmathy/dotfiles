@@ -79,9 +79,9 @@
     };
   };
 
-  # matrix-display-sink, the LED matrix's default command (ADR 0011). It links
-  # the `rpi-rgb-led-matrix` of the pkgs it lands in, so `additions` supplies
-  # ours. Lazy, so hosts without the display never build it.
+  # matrix-display and matrix-display-sink, the renderer and the LED matrix's
+  # frame sink (ADR 0011). Lazy, so hosts without the display never build
+  # them.
   matrix-display = inputs.matrix-display.overlays.default;
 
   # Access unstable-small packages via pkgs.unstable-small

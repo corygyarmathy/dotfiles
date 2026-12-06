@@ -4,6 +4,7 @@
 - **Date:** 2026-11-21
 - **Related Artefacts:**
     - Builds on: ADR 0010 (the LED matrix maps its registers through relaxed /dev/mem)
+    - Amended by: ADR 0013 (the sink now holds a raw Ethernet socket, not register mappings)
     - Introduced in: #446
     - Design: corygyarmathy/matrix-display#1, the sink in corygyarmathy/matrix-display#5
     - Implemented in: `modules/services/led-matrix.nix`

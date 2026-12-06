@@ -1,32 +1,25 @@
-# HUB75 RGB LED panels driven from the GPIO header by hzeller's
-# rpi-rgb-led-matrix (packages/rpi-rgb-led-matrix).
+# HUB75 RGB LED panels behind a ColorLight receiver card (5A-75B), driven over
+# raw Ethernet by matrix-display's frame sink (ADR 0013).
 #
-# The module owns what is the same whatever is shown: the panel geometry, the
-# GPIO mapping, the kernel setup the library needs, and a confined unit to run
-# it in. By default that unit runs matrix-display's frame sink, which takes
-# frames from an unprivileged renderer over the unit's socket and holds the
-# hardware for it (ADR 0011). `command` can be any other program linked
-# against the library instead - the package's demos, for a panel test - and
-# the `--led-*` flags are appended to whichever runs.
+# The module owns what is the same whatever is shown: the panels' geometry,
+# the Ethernet port the card hangs off, and a confined unit to run the sink
+# in. The sink takes frames from an unprivileged renderer over the unit's
+# socket and is the only process that sends to the card (ADR 0011).
 #
 # SOCKET. systemd creates the socket and hands it to the sink, which never
 # makes one itself, so who may send frames is decided here: root and the
-# `socket.group`, through the socket's mode. A program other than the sink
+# `socket.group`, through the socket's mode. A `command` other than the sink
 # ignores the socket.
 #
-# PRIVILEGES. The library must start as root: it maps the SoC's GPIO, timer,
-# PWM and (for hardware pulsing) clock registers through /dev/mem, which needs
-# CAP_SYS_RAWIO, and it starts its refresh thread under SCHED_FIFO pinned to
-# core 3, which needs CAP_SYS_NICE. Once the thread is running it drops to
-# `led-matrix:led-matrix` (CAP_SETUID/CAP_SETGID), keeping the mappings. Its
-# default drop target is `daemon:daemon`, which NixOS does not have - and it
-# ignores that failure and carries on as root - so the user is always passed.
-# The capability bounding set is exactly those four.
+# THE PORT. The card plugs straight into `interface`, which carries nothing
+# else: no address, no DHCP, no IPv6, so the only frames on the wire are the
+# card's. NetworkManager leaves it alone, and the unit brings the link up
+# before the sink starts. The card is configured once, from LEDVision, and
+# keeps its settings; nothing here writes them.
 #
-# KERNEL TUNABLES. At startup the library also raises the RT throttling limit
-# and sets core 3's cpufreq governor, ignoring failure. The unit's
-# ProtectKernelTunables makes both writes fail, so the module sets them at
-# boot instead.
+# PRIVILEGES. The sink needs CAP_NET_RAW to open its packet socket, and
+# nothing else. It runs as `led-matrix` with that one capability ambient, and
+# drops it (capset) once the socket is open.
 {
   config,
   lib,
@@ -36,53 +29,38 @@
 let
   cfg = config.cg.service.led-matrix;
 
-  matrixFlags = [
-    "--led-gpio-mapping=${cfg.gpioMapping}"
-    "--led-rows=${toString cfg.rows}"
-    "--led-cols=${toString cfg.cols}"
-    "--led-chain=${toString cfg.chain}"
-    "--led-slowdown-gpio=${toString cfg.slowdownGpio}"
-    "--led-drop-priv-user=led-matrix"
-    "--led-drop-priv-group=led-matrix"
-  ]
-  ++ cfg.extraFlags;
+  sinkFlags = [
+    "--interface=${cfg.interface}"
+    "--panel-width=${toString cfg.panelWidth}"
+    "--panel-height=${toString cfg.panelHeight}"
+    "--panels=${toString cfg.panels}"
+    "--first-panel=${cfg.firstPanel}"
+    "--refresh-hz=${toString cfg.refreshHz}"
+  ];
 in
 {
   options.cg.service.led-matrix = {
-    enable = lib.mkEnableOption "an RGB LED matrix display driven from the GPIO header";
+    enable = lib.mkEnableOption "RGB LED panels behind a ColorLight receiver card on an Ethernet port";
 
-    package = lib.mkPackageOption pkgs "rpi-rgb-led-matrix" { };
-
-    sinkPackage = lib.mkOption {
+    package = lib.mkOption {
       type = lib.types.package;
-      default = pkgs.matrix-display-sink.override { rpi-rgb-led-matrix = cfg.package; };
-      defaultText = lib.literalExpression "pkgs.matrix-display-sink.override { rpi-rgb-led-matrix = cfg.package; }";
+      default = pkgs.matrix-display-sink;
+      defaultText = lib.literalExpression "pkgs.matrix-display-sink";
       description = ''
-        The frame sink, linked against `package`, so a patched library
-        reaches the panels through the sink as it does through the demos.
-        `pkgs.matrix-display-sink` comes from matrix-display's overlay, in
-        this flake's overlays.
+        The frame sink. `pkgs.matrix-display-sink` comes from matrix-display's
+        overlay, in this flake's overlays.
       '';
     };
 
     command = lib.mkOption {
       type = lib.types.nonEmptyListOf lib.types.str;
-      default = [ (lib.getExe cfg.sinkPackage) ];
-      defaultText = lib.literalExpression "[ (lib.getExe cfg.sinkPackage) ]";
-      example = lib.literalExpression ''
-        [
-          (lib.getExe' cfg.package "demo")
-          "-D0"
-        ]
-      '';
+      default = [ (lib.getExe cfg.package) ];
+      defaultText = lib.literalExpression "[ (lib.getExe cfg.package) ]";
       description = ''
-        Program and arguments to run. The `--led-*` flags are appended, so it
-        must parse the library's options (the sink and every program in the
-        library's package do). The default is the frame sink, which shows
-        nothing until a renderer connects to `socket.path`; the example is
-        the rotating-square demo, a panel test. Any other program ignores the
-        socket, which still accepts connections, so while it runs a renderer
-        connects and then waits with no error.
+        Program and arguments to run, with the sink's flags appended. The
+        default is the frame sink, which shows nothing until a renderer
+        connects to `socket.path`. Anything else stands in for it, as the
+        matrix-display check's fake sink does.
       '';
     };
 
@@ -105,92 +83,61 @@ in
       };
     };
 
-    gpioMapping = lib.mkOption {
-      type = lib.types.enum [
-        "regular"
-        "adafruit-hat"
-        "adafruit-hat-pwm"
-      ];
-      default = "regular";
+    interface = lib.mkOption {
+      type = lib.types.str;
+      example = "end0";
       description = ''
-        How the panels are wired to the header. `adafruit-hat-pwm` is the
-        Adafruit HAT/Bonnet with GPIO4 bridged to GPIO18, which lets the PWM
-        block time the output-enable pulses instead of software - the
-        library's fix for flicker.
+        The Ethernet port the card is plugged into, at gigabit. The module
+        takes it over: it gets no address and carries nothing else.
       '';
     };
 
-    rows = lib.mkOption {
+    panelWidth = lib.mkOption {
       type = lib.types.ints.positive;
-      default = 32;
-      description = "Rows of one panel.";
-    };
-
-    cols = lib.mkOption {
-      type = lib.types.ints.positive;
-      default = 32;
+      default = 64;
       description = "Columns of one panel.";
     };
 
-    chain = lib.mkOption {
+    panelHeight = lib.mkOption {
       type = lib.types.ints.positive;
-      default = 1;
-      description = "Panels daisy-chained on the one output, left to right.";
+      default = 64;
+      description = "Rows of one panel.";
     };
 
-    slowdownGpio = lib.mkOption {
-      type = lib.types.ints.between 0 4;
-      default = 1;
+    panels = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 4;
       description = ''
-        How much to slow GPIO writes down for the panels to keep up. A Pi 4
-        is fast enough that most panels need 2 or more.
+        Panels in a row, one on each of the card's ports from J1. The
+        renderer sees one strip `panels * panelWidth` wide.
       '';
     };
 
-    extraFlags = lib.mkOption {
-      type = lib.types.listOf lib.types.str;
-      default = [ ];
-      example = [
-        "--led-pwm-bits=8"
-        "--led-brightness=60"
+    firstPanel = lib.mkOption {
+      type = lib.types.enum [
+        "left"
+        "right"
       ];
-      description = "Further `--led-*` flags, for tuning refresh rate and colour depth.";
+      default = "left";
+      description = "Which end of the strip the panel on J1 is.";
     };
 
-    isolateCore = lib.mkOption {
-      type = lib.types.bool;
-      default = true;
+    refreshHz = lib.mkOption {
+      type = lib.types.ints.between 1 1000;
+      default = 100;
       description = ''
-        Keep the scheduler off core 3 (`isolcpus=3`), which the library pins
-        its refresh thread to. Anything else running there shows as flicker.
+        Frames a second the sink sends the card, each dithered afresh, so
+        dark gradients don't band.
       '';
     };
   };
 
   config = lib.mkIf cfg.enable {
-    boot.kernelParams =
-      lib.optional cfg.isolateCore "isolcpus=3"
-      # IO_STRICT_DEVMEM refuses /dev/mem mappings of any region a driver has
-      # claimed, even to root, and pinctrl and the clock driver have claimed
-      # the GPIO block and the clock manager. Every mapping needs GPIO, so
-      # every mapping needs this. The trade is ADR 0010.
-      ++ [ "iomem=relaxed" ];
-
-    # `relaxed` gives root little it lacks only while module loading is open.
-    assertions = [
-      {
-        assertion = !config.security.lockKernelModules;
-        message = "cg.service.led-matrix: iomem=relaxed on a host that locks kernel modules is the widest root-to-kernel path left there; revisit ADR 0010 before combining them";
-      }
-    ];
-
-    # What the library writes at startup and the sandbox refuses (see the
-    # header). 990000 is the library's value: the kernel's default 950000
-    # leaves a 50ms gap a second that shows as flicker.
-    boot.kernel.sysctl."kernel.sched_rt_runtime_us" = 990000;
-    systemd.tmpfiles.rules = [
-      "w /sys/devices/system/cpu/cpu3/cpufreq/scaling_governor - - - - performance"
-    ];
+    networking.networkmanager.unmanaged = [ "interface-name:${cfg.interface}" ];
+    networking.dhcpcd.denyInterfaces = [ cfg.interface ];
+    # No link-local address, router solicitations or MLD reports on the
+    # card's wire. systemd's udev rules apply this when the port appears.
+    boot.kernel.sysctl."net.ipv6.conf.${cfg.interface}.disable_ipv6" = 1;
 
     users.users.led-matrix = {
       isSystemUser = true;
@@ -199,7 +146,7 @@ in
     users.groups.led-matrix = { };
 
     # A connection socket-activates the service, which also starts at boot
-    # (below) so the panels are driven blank rather than left floating.
+    # (below) so the card is sent black rather than left holding a frame.
     systemd.sockets.led-matrix = {
       description = "RGB LED matrix frame socket";
       wantedBy = [ "sockets.target" ];
@@ -218,33 +165,33 @@ in
       after = [ "led-matrix.socket" ];
 
       serviceConfig = {
-        ExecStart = lib.escapeShellArgs (cfg.command ++ matrixFlags);
+        # `+`: as root and outside the sandbox, which the sink can't.
+        ExecStartPre = "+${lib.getExe' pkgs.iproute2 "ip"} link set dev ${cfg.interface} up";
+        ExecStart = lib.escapeShellArgs (cfg.command ++ sinkFlags);
         Restart = "on-failure";
         RestartSec = "5s";
 
-        # Starts as root for the reasons in the header, then drops itself.
-        CapabilityBoundingSet = [
-          "CAP_SYS_RAWIO"
-          "CAP_SYS_NICE"
-          "CAP_SETUID"
-          "CAP_SETGID"
-        ];
+        User = "led-matrix";
+        Group = "led-matrix";
+        AmbientCapabilities = [ "CAP_NET_RAW" ];
+        CapabilityBoundingSet = [ "CAP_NET_RAW" ];
         NoNewPrivileges = true;
 
-        # Not PrivateDevices, which would hide /dev/mem; it is allowed by
-        # name instead.
+        # The host's network namespace, for the card's port, but only packet
+        # sockets on it: no IP at all.
+        RestrictAddressFamilies = [
+          "AF_UNIX"
+          "AF_PACKET"
+        ];
+        IPAddressDeny = "any";
+
+        PrivateDevices = true;
         DevicePolicy = "closed";
-        DeviceAllow = [ "/dev/mem rw" ];
-
-        # Displays need no network; a host whose command fetches content
-        # overrides these.
-        PrivateNetwork = lib.mkDefault true;
-        RestrictAddressFamilies = lib.mkDefault [ "AF_UNIX" ];
-        IPAddressDeny = lib.mkDefault "any";
-
         ProtectSystem = "strict";
         ProtectHome = true;
         PrivateTmp = true;
+        ProtectProc = "invisible";
+        ProcSubset = "pid";
         ProtectKernelTunables = true;
         ProtectKernelModules = true;
         ProtectKernelLogs = true;
@@ -252,11 +199,19 @@ in
         ProtectClock = true;
         ProtectHostname = true;
         RestrictNamespaces = true;
+        RestrictRealtime = true;
         RestrictSUIDSGID = true;
+        RemoveIPC = true;
         LockPersonality = true;
         MemoryDenyWriteExecute = true;
         SystemCallArchitectures = "native";
-        # RestrictRealtime stays off: the refresh thread runs SCHED_FIFO.
+        # Not ~@privileged, which holds capset, which the sink drops its
+        # capability with.
+        SystemCallFilter = [
+          "@system-service"
+          "~@resources"
+        ];
+        UMask = "0077";
       };
     };
   };

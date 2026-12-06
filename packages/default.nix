@@ -69,9 +69,6 @@ pkgs: {
     pkgs.callPackage ./everything-presence-zone-configurator
       { };
 
-  # HUB75 LED matrix driver for rpi01's Adafruit RGB Matrix Bonnet
-  rpi-rgb-led-matrix = pkgs.callPackage ./rpi-rgb-led-matrix { };
-
   # Example custom package:
   # bootdevcli = pkgs.callPackage ./bootdevcli {};
 }
