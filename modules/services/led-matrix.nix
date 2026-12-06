@@ -34,7 +34,11 @@ let
     "--panel-width=${toString cfg.panelWidth}"
     "--panel-height=${toString cfg.panelHeight}"
     "--panels=${toString cfg.panels}"
-    "--first-panel=${cfg.firstPanel}"
+  ]
+  ++
+    lib.optional (cfg.panelOrder != null)
+      "--panel-order=${lib.concatMapStringsSep "," toString cfg.panelOrder}"
+  ++ [
     "--refresh-hz=${toString cfg.refreshHz}"
   ];
 in
@@ -113,13 +117,19 @@ in
       '';
     };
 
-    firstPanel = lib.mkOption {
-      type = lib.types.enum [
-        "left"
-        "right"
+    panelOrder = lib.mkOption {
+      type = lib.types.nullOr (lib.types.listOf lib.types.ints.positive);
+      default = null;
+      example = [
+        3
+        1
+        4
+        2
       ];
-      default = "left";
-      description = "Which end of the strip the panel on J1 is.";
+      description = ''
+        The card's port (J1 = 1) of each panel, left to right, for panels
+        not hung in port order. `null` is J1 leftmost, then J2, and so on.
+      '';
     };
 
     refreshHz = lib.mkOption {
