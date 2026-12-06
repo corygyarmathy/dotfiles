@@ -40,6 +40,7 @@ let
       lib.hasInfix "--panel-width=64" unit.ExecStart
       && lib.hasInfix "--panel-height=64" unit.ExecStart
       && lib.hasInfix "--panels=4" unit.ExecStart;
+    "panels in port order" = !(lib.hasInfix "--panel-order" unit.ExecStart);
     "only packet and unix sockets" =
       unit.RestrictAddressFamilies == [
         "AF_UNIX"
