@@ -63,7 +63,7 @@
 
     # rpi01's display: the frame sink that holds the panels, and the renderer
     # that feeds it (ADR 0011). Only its overlay is used, applied to rpi01's
-    # pkgs, so the sink links our packages/rpi-rgb-led-matrix. Its nixpkgs
+    # pkgs. Its nixpkgs
     # follows the release rpi01 is built from; nothing is built from it here,
     # so a second pin would be locked and never used.
     matrix-display.url = "github:corygyarmathy/matrix-display";
@@ -302,19 +302,10 @@
             };
           in
           {
-            # rpi01's matrix library and frame sink cross-compiled from the
-            # laptop: seconds, against minutes for the real aarch64 builds
-            # under QEMU. Checks that they compile, not what rpi01 runs - their
-            # store paths differ from the ones CI builds and caches. The sink
-            # links the cross library, as rpi01's links its own. No autoUpdate:
-            # that belongs to rpi-rgb-led-matrix, and would run its updater
-            # twice.
-            rpi-rgb-led-matrix-cross = rpiCross.rpi-rgb-led-matrix.overrideAttrs (old: {
-              passthru = removeAttrs old.passthru [
-                "autoUpdate"
-                "updateScript"
-              ];
-            });
+            # rpi01's frame sink cross-compiled from the laptop: seconds,
+            # against minutes for the real aarch64 build under QEMU. Checks
+            # that it compiles, not what rpi01 runs - its store path differs
+            # from the one CI builds and caches.
             matrix-display-sink-cross = rpiCross.matrix-display-sink;
             # The renderer is pure Go, so matrix-display builds it for arm64
             # with GOARCH and the cached native toolchain; rpiCross would

@@ -2,8 +2,8 @@
 #
 # Behaviour test for rpi01's renderer as cg.service.matrix-display ships it.
 #
-# The sink cannot run here (a VM has no BCM registers, see ./led-matrix.nix),
-# so a stand-in takes its place through led-matrix's `command`: it gets the
+# The sink has no card to send to here (see ./led-matrix.nix), so a stand-in
+# takes its place through led-matrix's `command`: it gets the
 # real socket from the real unit, speaks the sink's side of the protocol
 # (matrix-display's sink/PROTOCOL.md) and logs what it receives. What this
 # proves is the wiring the panels depend on and nothing on rpi01 shows as an
@@ -26,8 +26,8 @@ let
     WIDTH, HEIGHT = 256, 64
     FRAME = 16 + WIDTH * HEIGHT * 3 * 2
 
-    # systemd passes the listening socket as fd 3; the --led-* flags it also
-    # passes are for the real sink.
+    # systemd passes the listening socket as fd 3; the flags it also passes
+    # are for the real sink.
     listener = socket.socket(fileno=3)
     while True:
         conn, _ = listener.accept()
@@ -67,6 +67,8 @@ in
 
       cg.service.led-matrix = {
         enable = true;
+        # The VM's own port: the unit brings it up before the stand-in starts.
+        interface = "eth0";
         command = [ "${fakeSink}" ];
       };
       cg.service.matrix-display.enable = true;

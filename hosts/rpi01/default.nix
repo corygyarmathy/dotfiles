@@ -1,4 +1,4 @@
-# rpi01 - Raspberry Pi 4 Model B driving RGB LED panels
+# rpi01 - Raspberry Pi 4 Model B driving RGB LED panels through a ColorLight card
 #
 # ROLE: appliance (fleet/default.nix). Headless, on Wi-Fi, managed like the
 # rest of the fleet but depended on by nothing.
@@ -118,25 +118,13 @@
     firewall.enable = true;
     user-security.enable = true;
 
-    # Four 64x64 panels in a row on the Adafruit RGB Matrix Bonnet, a 256x64
-    # canvas. The bonnet has GPIO4 bridged to GPIO18 for hardware pulsing,
-    # hence the -pwm mapping. The module relaxes /dev/mem for it (ADR 0010).
-    # It runs matrix-display's frame sink, so the panels stay dark until a
-    # renderer connects (ADR 0011).
-    #
-    # Slowdown 2 and 3 sparkle at the full 1500 MHz clock; 4 is clean, and
-    # with hardware pulsing it costs almost no refresh (~100 Hz either way).
-    # The PWM flags stay at the library defaults: 11-bit colour at ~100 Hz
-    # showed no visible flicker, so nothing was worth trading for more.
-    # This only holds while the Pi is not undervoltage-throttled - see
-    # hardware.nix for the power wiring.
+    # Four 64x64 panels in a row, one on each of the ColorLight 5A-75B's
+    # J1-J4, a 256x64 strip. The card plugs straight into the Ethernet port,
+    # which carries nothing else: the Pi is on Wi-Fi (ADR 0013). The sink
+    # holds the card's port and nothing more (ADR 0011).
     service.led-matrix = {
       enable = true;
-      gpioMapping = "adafruit-hat-pwm";
-      rows = 64;
-      cols = 64;
-      chain = 4;
-      slowdownGpio = 4;
+      interface = "end0";
     };
 
     # What the sink shows. Its location is `matrix-display/location` in
