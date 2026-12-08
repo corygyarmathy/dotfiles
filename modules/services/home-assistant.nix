@@ -20,6 +20,8 @@
 #   Radarr
 # - Adaptive Lighting (a custom component) for colour temperature that
 #   follows the day
+# - The OpenSprinkler card (a custom Lovelace card) for the irrigation
+#   dashboard, over the OpenSprinkler integration (a custom component)
 # - MagIQtouch (a custom component, packages/ha-magiqtouch), which goes
 #   through Seeley's cloud rather than the LAN
 # - Its entities as Prometheus metrics at /api/prometheus, scraped by the
@@ -82,6 +84,10 @@
 #   Its own first-run setup writes them, but only alongside a
 #   configuration.yaml it writes itself, so tmpfiles creates them instead -
 #   automations.yaml as `[]`, the content that first run would give it.
+# - Custom Lovelace cards come from Nix, and installing any switches the
+#   dashboard resources to YAML mode: the Resources page in the UI goes
+#   read-only and lists only these. Dashboards themselves are still made in
+#   the UI.
 #
 # Post-deploy setup:
 #   1. Open https://home.<domain> and complete onboarding (owner account,
@@ -259,6 +265,10 @@ in
             pkgs.home-assistant-custom-components.adaptive_lighting
             pkgs.home-assistant-custom-components.opensprinkler
             pkgs.ha-magiqtouch
+          ];
+
+          customLovelaceModules = [
+            pkgs.home-assistant-custom-lovelace-modules.opensprinkler-card
           ];
 
           config = {
