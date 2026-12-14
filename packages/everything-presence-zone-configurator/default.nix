@@ -15,18 +15,18 @@
 
 buildNpmPackage rec {
   pname = "everything-presence-zone-configurator";
-  version = "2.2.5";
+  version = "2.2.7";
 
   src = fetchFromGitHub {
     owner = "EverythingSmartHome";
     repo = "everything-presence-addons";
     tag = "v${version}";
-    hash = "sha256-0KGXBVbNinJHd2pcQITSu/3PD+eHw/m80DiUDzIyf2U=";
+    hash = "sha256-s0stcidORySdmr7+8xAweA4K45P9O4hA83S0f/ek83o=";
   };
 
   sourceRoot = "${src.name}/everything-presence-mmwave-configurator";
 
-  npmDepsHash = "sha256-deIP71crJU4hfZd85qkWEXyWy89wibdXuobh1iNzmGY=";
+  npmDepsHash = "sha256-7knK/oo7F5niSErmELk03JMxvx0sOr4m5zbrL3sR4sY=";
 
   # The UI and its API have no authentication, and upstream binds them to
   # every interface with no option to change that. The firmware server, which
