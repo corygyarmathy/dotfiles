@@ -31,7 +31,7 @@
     ../../profiles/common.nix
 
     # Named one by one rather than the whole of ../../modules/nixos: this host
-    # is built from nixos-26.05 (fleet/default.nix), and the desktop and
+    # is built from nixos-26.11 (fleet/default.nix), and the desktop and
     # boot-counting modules set options only unstable has. A module listed
     # here has to evaluate on both.
     ../../modules/nixos/deploy-rs.nix

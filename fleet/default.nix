@@ -62,7 +62,7 @@
       kind = "appliance";
       system = "aarch64-linux";
       address = "10.20.2.154";
-      # Built from nixos-26.05 rather than unstable - see `mkHost` in
+      # Built from nixos-26.11 rather than unstable - see `mkHost` in
       # ../flake.nix. Omitted, a host is on unstable.
       channel = "stable";
     };
