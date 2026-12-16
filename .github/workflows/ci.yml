@@ -78,6 +78,13 @@ jobs:
       - name: Check formatting
         run: nix fmt -- --ci
 
+      # Hosts upgrade from `github:...dotfiles/deploy`, which cannot write its
+      # own lock file, so an input in flake.nix that flake.lock does not match
+      # fails every host's upgrade. Every other step here runs against a
+      # checkout, where Nix re-locks the input in memory and passes.
+      - name: flake.lock matches flake.nix
+        run: nix flake metadata --no-update-lock-file . > /dev/null
+
       # The `checks` matrix builds each check by attribute path, which no
       # longer evaluates the flake as a whole. That was never the point of
       # `nix flake check`, but it was a side effect worth keeping: it is what

@@ -19,10 +19,10 @@
     stylix.inputs.nixpkgs.follows = "nixpkgs";
 
     # The release-matched pair for hosts on the `stable` channel (see `mkHost`).
-    # Their master branches track unstable and set options 26.05 does not have.
-    home-manager-stable.url = "github:nix-community/home-manager/release-26.05";
+    # Their master branches track unstable and set options 26.11 does not have.
+    home-manager-stable.url = "github:nix-community/home-manager/release-26.11";
     home-manager-stable.inputs.nixpkgs.follows = "nixpkgs-stable";
-    stylix-stable.url = "github:nix-community/stylix/release-26.05";
+    stylix-stable.url = "github:nix-community/stylix/release-26.11";
     stylix-stable.inputs.nixpkgs.follows = "nixpkgs-stable";
 
     # Secrets management
