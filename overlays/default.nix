@@ -33,6 +33,18 @@
       })
     ];
 
+    # TEMPORARY: nixpkgs has Hex 3.4.0; ./anomaly-hex.nix is the package.nix
+    # from the open bump to 3.9.1 (nixpkgs#595970, head fa8e6ef), copied
+    # verbatim. A plain overrideAttrs is not enough: the bump also adds a
+    # postPatch, serial tests and dlopen'd X11 libraries. Once nixpkgs carries
+    # 3.9.1 or newer this falls back to it on its own; delete it then.
+    # https://github.com/NixOS/nixpkgs/pull/595970
+    anomaly-hex =
+      if final.lib.versionAtLeast prev.anomaly-hex.version "3.9.1" then
+        prev.anomaly-hex
+      else
+        final.callPackage ./anomaly-hex.nix { };
+
     # TEMPORARY: when an MST output (DP-4 on xps15) comes up connected but
     # modeless, a blur-property refresh builds framebuffers for its 0x0 size
     # and Hyprland aborts in IFramebuffer::alloc; greetd restarts it into the
