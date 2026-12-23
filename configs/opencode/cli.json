@@ -3,6 +3,11 @@
   "theme": {
     "name": "kanagawa"
   },
+  "attention": {
+    "notifications": true,
+    "sound": true,
+    "volume": 0.4
+  },
   "diffs": {
     "wrap": "word"
   },
