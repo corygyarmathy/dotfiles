@@ -28,12 +28,8 @@
     hyprland.enable = true;
     hyprlock.enable = true;
     hyprsunset.enable = true;
-    waybar = {
-      enable = true;
-      ddc.enable = true;
-      media.enable = true;
-      modifiers.enable = true;
-    };
+    # Which shell draws the bar; the tools it needs follow from it.
+    desktop.shell = "classic";
 
     rofi.enable = true;
     stylix.enable = true;
@@ -67,9 +63,6 @@
     udiskie.enable = true; # USB automounting (extracted from hyprland)
     kdeconnect.enable = true; # Tray indicator (the daemon is a NixOS option)
     hex.enable = true; # Voice dictation; shortcuts in configs/hypr/binds.lua
-
-    # Upgrade indicator in waybar
-    auto-upgrade-desktop.enable = true;
 
     # Development
     nvim.enable = true;

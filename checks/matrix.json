@@ -28,6 +28,7 @@
   "monitoring",
   "ntfy",
   "publish",
+  "quickshell-loads",
   "reverse-proxy",
   "secrets",
   "upgrade-verify",

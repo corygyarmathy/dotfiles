@@ -1,0 +1,34 @@
+# Which shell draws the desktop's surfaces.
+#
+# "quickshell" turns off only what the Quickshell shell already replaces, so
+# the desktop is complete with either value. A tool moves into this file when
+# its replacement lands. Everything is `mkDefault`, so a host can override one
+# tool, and none of it applies to a machine without Hyprland.
+{ config, lib, ... }:
+let
+  classic = lib.mkDefault (config.cg.home.desktop.shell == "classic");
+in
+{
+  options.cg.home.desktop.shell = lib.mkOption {
+    type = lib.types.enum [
+      "classic"
+      "quickshell"
+    ];
+    default = "classic";
+    description = "The desktop shell: waybar and its companions, or Quickshell.";
+  };
+
+  config = lib.mkIf config.cg.home.hyprland.enable {
+    cg.home = {
+      quickshell.enable = lib.mkDefault (config.cg.home.desktop.shell == "quickshell");
+
+      waybar = {
+        enable = classic;
+        ddc.enable = classic;
+        media.enable = classic;
+        modifiers.enable = classic;
+      };
+      auto-upgrade-desktop.enable = classic;
+    };
+  };
+}
