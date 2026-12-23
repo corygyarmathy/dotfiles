@@ -18,6 +18,17 @@ hl.bind(mod .. " + P", hl.dsp.exec_cmd("project-launcher pick"))
 hl.bind(mod .. " + Q", hl.dsp.exec_cmd("project-launcher close"))
 
 ---------------------------------------------------------------------------
+-- Dictation (Hex)
+---------------------------------------------------------------------------
+-- Hex registers its shortcuts through the GlobalShortcuts portal, and
+-- Hyprland fires a portal shortcut only when a bind names it: the key chosen
+-- inside Hex does nothing here. `hyprctl globalshortcuts` lists the ids.
+-- A global bind passes both press and release, so Hex's hold-to-talk works.
+hl.bind(mod .. " + D", hl.dsp.global("anomaly.hex:dictation"))
+hl.bind(mod .. " + SHIFT + D", hl.dsp.global("anomaly.hex:paste-last"))
+hl.bind(mod .. " + CTRL + D", hl.dsp.global("anomaly.hex:capture")) -- Annotate
+
+---------------------------------------------------------------------------
 -- Menus and system actions
 ---------------------------------------------------------------------------
 -- Every menu is keybound *and* reachable from the bar (ADR 0012's rule 2 in one
