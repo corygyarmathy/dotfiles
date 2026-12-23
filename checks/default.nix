@@ -452,6 +452,9 @@ in
   # Not a VM: what it asserts is a shape in the generated configuration, and
   # the file says why that shape is worth a check of its own.
   publish = import ./publish.nix { inherit pkgs self inputs; };
+
+  # Not a VM either; the file says why a headless compositor is enough.
+  quickshell-loads = import ./quickshell-loads.nix { inherit pkgs self; };
   reverse-proxy = testLib.mkTest ./reverse-proxy.nix;
 
   # Also not a VM: sops leaves the key structure and the recipient list
