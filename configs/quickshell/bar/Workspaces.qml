@@ -21,7 +21,7 @@ Column {
 
   // Not HyprlandWorkspace.activate(): it omits the "name:" that Hyprland
   // needs to find a named workspace.
-  function focus(workspace: var): void {
+  function switchTo(workspace: var): void {
     const target = workspace.id > 0 ? workspace.name : `name:${workspace.name}`;
     Hyprland.dispatch(`hl.dsp.focus({ workspace = ${JSON.stringify(target)} })`);
   }
@@ -60,7 +60,7 @@ Column {
 
         anchors.fill: parent
         hoverEnabled: true
-        onClicked: root.focus(chip.modelData)
+        onClicked: root.switchTo(chip.modelData)
       }
     }
   }
