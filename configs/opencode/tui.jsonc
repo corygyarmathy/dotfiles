@@ -18,4 +18,9 @@
     "sound": true,
     "volume": 0.4,
   },
+
+  // Herdr's OpenCode integration registers its pane-local lifecycle plugin
+  // here. `herdr integration install opencode` requires this entry; keeping it
+  // in the tracked config lets the Nix-managed symlink stay read-only.
+  "plugin": ["./herdr-tui-session.js"],
 }

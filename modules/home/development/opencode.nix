@@ -7,6 +7,17 @@
 }:
 let
   cfg = config.cg.home.opencode;
+
+  # Herdr ships the OpenCode integration assets alongside its binary (v13 in
+  # herdr 0.9.5). Stage them in one store directory so the V2 TUI entrypoint's
+  # relative `../herdr-tui-session.js` import still resolves after
+  # home-manager symlinks each file individually.
+  herdrOpencodeIntegration = pkgs.runCommand "herdr-opencode-integration" { } ''
+    mkdir -p $out/plugins $out/herdr-opencode
+    cp ${pkgs.herdr}/share/herdr/integrations/opencode/herdr-agent-state.js $out/plugins/herdr-agent-state.js
+    cp ${pkgs.herdr}/share/herdr/integrations/opencode/herdr-tui-session.js $out/herdr-tui-session.js
+    cp ${pkgs.herdr}/share/herdr/integrations/opencode/tui.js $out/herdr-opencode/tui.js
+  '';
 in
 {
   options.cg.home.opencode.enable = lib.mkEnableOption "OpenCode AI coding agent";
@@ -22,6 +33,29 @@ in
     };
     xdg.configFile."opencode/tui.jsonc" = {
       source = ../../../configs/opencode/tui.jsonc;
+      force = true;
+    };
+    # OpenCode V2 TUI config. The `plugins` entry registers the herdr V2 TUI
+    # integration; keeping it here means `herdr integration install opencode`
+    # never has to rewrite a home-manager-managed config file.
+    xdg.configFile."opencode/cli.json" = {
+      source = ../../../configs/opencode/cli.json;
+      force = true;
+    };
+
+    # Herdr's managed OpenCode integration assets, sourced from the pinned
+    # herdr package rather than installed by a local `herdr integration`
+    # command, so they stay reproducible and version-locked to herdr.
+    xdg.configFile."opencode/plugins/herdr-agent-state.js" = {
+      source = "${herdrOpencodeIntegration}/plugins/herdr-agent-state.js";
+      force = true;
+    };
+    xdg.configFile."opencode/herdr-tui-session.js" = {
+      source = "${herdrOpencodeIntegration}/herdr-tui-session.js";
+      force = true;
+    };
+    xdg.configFile."opencode/herdr-opencode/tui.js" = {
+      source = "${herdrOpencodeIntegration}/herdr-opencode/tui.js";
       force = true;
     };
 
