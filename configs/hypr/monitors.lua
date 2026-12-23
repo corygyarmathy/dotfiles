@@ -13,13 +13,31 @@ hl.monitor({
 	scale = 1,
 })
 
+-- The config is re-evaluated on reload as well as at startup (a rebuild
+-- replaces the Home Manager symlinks, which Hyprland watches and reloads), so
+-- decide the lid state here instead of in a one-shot hyprland.start handler.
+-- The switch bindings below then handle transitions while running.
+local function lid_closed()
+	local handle = io.open("/proc/acpi/button/lid/LID0/state", "r")
+	if not handle then
+		return false
+	end
+	local state = handle:read("*a")
+	handle:close()
+	return state ~= nil and state:find("closed") ~= nil
+end
+
 -- Laptop built-in display
-hl.monitor({
-	output = "eDP-1",
-	mode = "preferred",
-	position = "auto",
-	scale = 1,
-})
+if lid_closed() then
+	hl.monitor({ output = "eDP-1", disabled = true })
+else
+	hl.monitor({
+		output = "eDP-1",
+		mode = "preferred",
+		position = "auto",
+		scale = 1,
+	})
+end
 
 -- Lid switch
 hl.bind("switch:on:Lid Switch", function()
@@ -29,18 +47,6 @@ end, { locked = true })
 hl.bind("switch:off:Lid Switch", function()
 	hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = 1 })
 end, { locked = true })
-
--- Disable laptop display if lid is already closed at launch
-hl.on("hyprland.start", function()
-	local handle = io.open("/proc/acpi/button/lid/LID0/state", "r")
-	if handle then
-		local state = handle:read("*a")
-		handle:close()
-		if state:find("closed") then
-			hl.monitor({ output = "eDP-1", disabled = true })
-		end
-	end
-end)
 
 -- External displays
 hl.monitor({
