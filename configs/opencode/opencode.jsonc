@@ -1,8 +1,6 @@
 {
   // OpenCode server/runtime config. Sourced into ~/.config/opencode by home-manager.
-  // Schema: https://opencode.ai/config.json (note: opencode.ai now serves the V2
-  // schema; this host pins opencode 1.18.21 / V1 config, whose keys are a subset -
-  // cosmetic only, editor hints may drift until the pinned version is bumped).
+  // Schema: https://opencode.ai/config.json
   "$schema": "https://opencode.ai/config.json",
 
   // On NixOS opencode is installed/pinned by the flake (nixpkgs), so never

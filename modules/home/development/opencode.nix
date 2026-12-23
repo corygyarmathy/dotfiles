@@ -8,10 +8,10 @@
 let
   cfg = config.cg.home.opencode;
 
-  # Herdr ships the OpenCode integration assets alongside its binary (v13 in
-  # herdr 0.9.5). Stage them in one store directory so the V2 TUI entrypoint's
-  # relative `../herdr-tui-session.js` import still resolves after
-  # home-manager symlinks each file individually.
+  # Herdr ships the OpenCode integration assets alongside its binary. Stage them
+  # in one store directory so the V2 TUI entrypoint's relative
+  # `../herdr-tui-session.js` import still resolves after home-manager symlinks
+  # each file individually.
   herdrOpencodeIntegration = pkgs.runCommand "herdr-opencode-integration" { } ''
     mkdir -p $out/plugins $out/herdr-opencode
     cp ${pkgs.herdr}/share/herdr/integrations/opencode/herdr-agent-state.js $out/plugins/herdr-agent-state.js
