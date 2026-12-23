@@ -174,6 +174,7 @@
     small.bootdev-cli
     claude-code # TUI Claude code (agentic AI coding assistant)
     herdr
+    anomaly-hex
 
     # Entertainment
     discord
