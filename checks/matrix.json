@@ -10,6 +10,7 @@
   "automerge-nudge",
   "bless-boot-guard",
   "ci-already-tested",
+  "ci-closure-changes",
   "ci-nix-build",
   "deploy-activate",
   "deploy-schema",

@@ -110,6 +110,8 @@ Naming the shards rather than discovering them is what keeps that saving: discov
 
 **A build that failed on a download is retried once; nothing else is.** Every `nix build` in these workflows goes through [`.github/workflows/nix-build.sh`](nix-build.sh), which runs it a second time when Nix reports a failed cache download or an unreadable source archive, and leaves a warning on the run naming the error. A red job carrying that warning failed after a retry, so suspect the network before the tree. Any other failure, a flaky test included, is red the first time. The script says why it does not use `--fallback`.
 
+**A `flake-update` run that opens no PR is usually correct.** It opens one only when something on a host really changed, not whenever an input moved: [ADR 0015](../../docs/adr/0015-a-lock-update-ships-only-what-changes-a-host.md).
+
 **`flake.lock` is CI's to move.** Running `nix flake update` by hand only creates a conflict with the nightly PR.
 
 **`flake-update.yml` checks out and opens its PR with `FLAKE_UPDATE_TOKEN`, not `GITHUB_TOKEN`.** GitHub suppresses workflow events on PRs opened by `GITHUB_TOKEN`, so `ci.yml` would never run, the required check would never arrive, and the PR would be unmergeable forever.
