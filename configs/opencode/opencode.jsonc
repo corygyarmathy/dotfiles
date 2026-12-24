@@ -71,14 +71,10 @@
   },
 
   // Format every file after it is written/edited, through the one pipeline
-  // CI gates on: the flake's `formatter` output (`nix fmt -- --ci`, ci.yml),
-  // which is treefmt with ./treefmt.toml - the formatter set the editor also
-  // runs, from the nixpkgs pinned in flake.lock (authoritative per #219, see
-  // ADR 0008). `nix fmt -- $FILE` hands the single file to treefmt, which
-  // resolves its tree root from the enclosing git repo, so auto-format output
-  // is byte-identical to what CI accepts even across flake.lock bumps.
-  // (Outside this repo `nix fmt` follows the enclosing flake instead, which
-  // is the right default there too.)
+  // CI gates on: the enclosing flake's `formatter` output (ADR 0008).
+  // `project-fmt` (packages/project-fmt) runs the same program `nix fmt` does,
+  // but keeps it built: `nix fmt` re-evaluates the flake after every edit,
+  // which took 5-6 seconds each time.
   //
   // One custom entry rather than per-language commands, because per-language
   // commands were the drift: ruff's formatter disagrees with black on
@@ -93,7 +89,7 @@
   // as there (./treefmt.toml's header names both lists).
   "formatter": {
     "treefmt": {
-      "command": ["nix", "fmt", "--", "$FILE"],
+      "command": ["project-fmt", "$FILE"],
       "extensions": [
         ".css",
         ".go",

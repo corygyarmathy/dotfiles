@@ -54,7 +54,8 @@ in
       yaml-language-server
       taplo
 
-      # Formatters
+      # Formatters: the project's own where it declares one, else those below
+      (pkgs.project-fmt or (pkgs.callPackage ../../../packages/project-fmt { }))
       stylua
       nixfmt
       prettier

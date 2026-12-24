@@ -56,6 +56,9 @@ pkgs: {
   # Screenshot suite
   screenshot = pkgs.callPackage ./screenshot { };
 
+  # Format one file with its own project's formatter, for editors and harnesses
+  project-fmt = pkgs.callPackage ./project-fmt { };
+
   # Project launcher / picker
   project-launcher = pkgs.callPackage ./project-launcher { };
 

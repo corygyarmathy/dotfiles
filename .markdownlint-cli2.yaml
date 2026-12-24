@@ -3,11 +3,13 @@
 # Consumed by three callers that must agree with each other (see #219):
 # - `nix fmt` / CI, through treefmt's `markdownlint` formatter (auto-discovered
 #   up the tree from each file, so no --config flag is needed);
-# - the editor, through configs/nvim/lua/plugins/{conform.nvim,nvim-lint}.lua,
-#   which read it as ~/.config/nvim/.markdownlint-cli2.yaml - a symlink the
+# - the editor's lint diagnostics, and its formatting of Markdown outside any
+#   project with a treefmt.toml, through
+#   configs/nvim/lua/plugins/{conform.nvim,nvim-lint}.lua, which read it as ~/.config/nvim/.markdownlint-cli2.yaml - a symlink the
 #   nvim config carries to this file, placed by modules/home/development/
 #   nvim.nix's whole-dir config symlink;
-# - the opencode harness formatter, which auto-discovers it the same way.
+# - the editor and the opencode harness inside this repo, through
+#   packages/project-fmt, which runs the first of these.
 #
 # Rules are markdownlint defaults except where noted below. A rule is scoped
 # here (rather than hand-fixed across the tree) only when the established
