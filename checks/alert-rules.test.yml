@@ -53,6 +53,10 @@
 #   - HighDriveTemperature compares each drive's reading against its own
 #     rated limit, never the limit series themselves: an NVMe drive reports
 #     both under the same metric name, told apart only by temperature_type.
+#
+#   - DigitalGardenSyncStale and DigitalGardenSyncHealthUnknown split the ways
+#     sync can go quiet: an old timestamp fires only the first, and no readable
+#     timestamp fires only the second, since the first then has no series.
 rule_files:
   - @RULES@
 
@@ -484,3 +488,78 @@ tests:
               runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#highmemoryusage"
               summary: "High memory usage on xps15:9100"
               description: "Memory usage is 95.0%, with swap absent or over 80% full"
+
+  # The log is readable but sync stopped at time 0: stale once the timestamp
+  # is 6h old and `for: 30m` has passed, and health is not in question.
+  - interval: 1m
+    input_series:
+      - series: 'digital_garden_sync_last_ok_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: "0+0x400"
+      - series: 'digital_garden_sync_health{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: "1+0x400"
+
+    alert_rule_test:
+      - eval_time: 389m
+        alertname: DigitalGardenSyncStale
+        exp_alerts: []
+      - eval_time: 392m
+        alertname: DigitalGardenSyncStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/digital-garden#digitalgardensyncstale"
+              summary: "Obsidian Sync has not completed a cycle on homelab01"
+              description: "digital-garden-sync has not logged a completed sync in over 6 hours; the garden is serving its last good build. Check: journalctl -u digital-garden-sync"
+      - eval_time: 392m
+        alertname: DigitalGardenSyncHealthUnknown
+        exp_alerts: []
+
+  # Healthy sync, its timestamp keeping up with the clock: both silent.
+  - interval: 1m
+    input_series:
+      - series: 'digital_garden_sync_last_ok_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: "0+60x400"
+      - series: 'digital_garden_sync_health{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: "1+0x400"
+
+    alert_rule_test:
+      - eval_time: 400m
+        alertname: DigitalGardenSyncStale
+        exp_alerts: []
+      - eval_time: 400m
+        alertname: DigitalGardenSyncHealthUnknown
+        exp_alerts: []
+
+  # No readable timestamp. One bad exporter run (0 for 15 minutes) stays
+  # silent; a sustained 0, from 30m on, fires after `for: 30m`.
+  - interval: 1m
+    input_series:
+      - series: 'digital_garden_sync_health{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: "0+0x14 1+0x14 0+0x400"
+
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: DigitalGardenSyncHealthUnknown
+        exp_alerts: []
+      - eval_time: 59m
+        alertname: DigitalGardenSyncHealthUnknown
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: DigitalGardenSyncHealthUnknown
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/digital-garden#digitalgardensynchealthunknown"
+              summary: "Obsidian Sync health cannot be read on homelab01"
+              description: "digital-garden-sync-health has found no completed sync in the obsidian-headless log for 30+ minutes, so DigitalGardenSyncStale cannot fire. The log may have moved or changed format, or sync may never have completed. Check: journalctl -u digital-garden-sync-health"
+      - eval_time: 420m
+        alertname: DigitalGardenSyncStale
+        exp_alerts: []

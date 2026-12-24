@@ -2,9 +2,10 @@
 # "Fully synced" timestamp. Its whole purpose is a positive signal for "sync is
 # still working", and its characteristic failure is silent: if the log format
 # moves under us (a proprietary, auto-updating package), the exporter finds
-# nothing and quietly stops exporting, and the alert quietly stops firing. This
-# check runs the real script against a fixture, so a change to the format, or a
-# break in the script's parsing, fails here rather than in production.
+# no timestamp to export and DigitalGardenSyncStale has nothing to evaluate. This
+# check runs the real script against a fixture, so a break in its parsing, or in
+# the health gauge that reports finding nothing, fails here rather than in
+# production.
 { pkgs, lib }:
 let
   syncHealth = import ../modules/services/digital-garden/lib/sync-health.nix {
@@ -40,6 +41,15 @@ pkgs.runCommand "check-digital-garden-sync-health"
     metrics=$(mktemp -d)
     metric="$metrics/digital_garden_sync.prom"
 
+    expect_health() {
+      grep -qxF "digital_garden_sync_health{host=\"test\"} $2" "$metric" \
+        || { echo "$1: expected health $2" >&2; cat "$metric" >&2; exit 1; }
+    }
+    expect_no_timestamp() {
+      ! grep -q '^digital_garden_sync_last_ok_timestamp_seconds' "$metric" \
+        || { echo "$1: expected no timestamp" >&2; cat "$metric" >&2; exit 1; }
+    }
+
     # The exporter globs <syncDir>/*/sync.log, mirroring the real layout
     # <stateDir>/obsidian/obsidian-headless/sync/<vaultId>/sync.log.
     # Case 1: a "Fully synced" line becomes a metric with the right epoch.
@@ -49,6 +59,7 @@ pkgs.runCommand "check-digital-garden-sync-health"
     expected=$(date -d '2026-08-01T00:00:01.000Z' +%s)
     got=$(sed -nE 's/^digital_garden_sync_last_ok_timestamp_seconds\{host="test"\} ([0-9]+)$/\1/p' "$metric")
     test "$got" = "$expected" || { echo "case 1: expected $expected, got '$got'" >&2; exit 1; }
+    expect_health "case 1" 1
 
     # Case 2: the newest "Fully synced" across vaults wins.
     mkdir -p "$fixture/sync/vault-newer"
@@ -57,13 +68,22 @@ pkgs.runCommand "check-digital-garden-sync-health"
     expected=$(date -d '2026-08-03T00:00:00.000Z' +%s)
     got=$(sed -nE 's/^digital_garden_sync_last_ok_timestamp_seconds\{host="test"\} ([0-9]+)$/\1/p' "$metric")
     test "$got" = "$expected" || { echo "case 2: expected $expected, got '$got'" >&2; exit 1; }
+    expect_health "case 2" 1
 
-    # Case 3: no "Fully synced" line -> fail open, no metric file at all.
-    rm -rf "$fixture" "$metrics"
+    # Case 3: no "Fully synced" line -> health 0, and the timestamp the last
+    # run exported is gone rather than left behind.
+    rm -rf "$fixture"
     mkdir -p "$fixture/sync/vault-abc"
     cp ${logNoSync} "$fixture/sync/vault-abc/sync.log"
     DIGITAL_GARDEN_SYNC_DIR="$fixture/sync" DIGITAL_GARDEN_METRICS_DIR="$metrics" digital-garden-sync-health
-    test ! -e "$metric" || { echo "case 3: expected no metric file" >&2; exit 1; }
+    expect_health "case 3" 0
+    expect_no_timestamp "case 3"
+
+    # Case 4: no sync log directory at all, on a host with no metrics yet.
+    rm -rf "$fixture" "$metrics"
+    DIGITAL_GARDEN_SYNC_DIR="$fixture/sync" DIGITAL_GARDEN_METRICS_DIR="$metrics" digital-garden-sync-health
+    expect_health "case 4" 0
+    expect_no_timestamp "case 4"
 
     touch "$out"
   ''
