@@ -32,25 +32,13 @@ PanelWindow {
     }
   }
 
-  Project {
-    id: project
-
-    output: bar.screen?.name ?? ""
-
-    anchors {
-      top: navigation.bottom
-      topMargin: visible ? Theme.spaceHalf : 0
-      horizontalCenter: parent.horizontalCenter
-    }
-  }
-
   Attention {
     id: attention
 
     output: bar.screen?.name ?? ""
 
     anchors {
-      top: project.bottom
+      top: navigation.bottom
       topMargin: height > 0 ? Theme.spaceLoose : 0
       horizontalCenter: parent.horizontalCenter
     }

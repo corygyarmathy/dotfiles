@@ -84,22 +84,23 @@ Panel {
     icon: "\u{F035B}" // memory
     label: "Memory"
     reading: Load.memory
-    detail: `${Load.gigabytes(Load.memoryFree)} free`
+    detail: `${Load.size(Load.memoryFree)} free`
+  }
+
+  Meter {
+    visible: Load.swap.known
+    icon: "\u{F04E1}" // swap-horizontal
+    label: "Swap"
+    reading: Load.swap
+    detail: `${Load.size(Load.swapFree)} free`
   }
 
   Meter {
     icon: "\u{F02CA}" // harddisk
     label: "Disk"
     reading: Load.disk
-    detail: `${Load.gigabytes(Load.diskFree)} free`
+    detail: `${Load.size(Load.diskFree)} free`
   }
 
-  TextButton {
-    x: Theme.space
-    text: "Show processes"
-    onClicked: {
-      Quickshell.execDetached(["term-run", "btop"]);
-      Panels.close();
-    }
-  }
+  ProcessList {}
 }

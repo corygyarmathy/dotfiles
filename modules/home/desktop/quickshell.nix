@@ -24,6 +24,8 @@ let
 
   held-modifiers = pkgs.held-modifiers or (pkgs.callPackage ../../../packages/held-modifiers { });
 
+  top-processes = pkgs.top-processes or (pkgs.callPackage ../../../packages/top-processes { });
+
   # Only the pairing window. The whole package would also bring its applet,
   # which starts itself.
   blueman-manager = pkgs.runCommand "blueman-manager" { } ''
@@ -50,6 +52,7 @@ in
       held-modifiers
       pkgs.btop # opened from the system panel
       pkgs.libnotify # notify-send
+      top-processes
     ];
 
     systemd.user.services.quickshell.Unit = {
