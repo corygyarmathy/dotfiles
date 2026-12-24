@@ -7,9 +7,9 @@ This repository is Cory's NixOS fleet configuration. It manages the hosts throug
 ## Formatting
 
 `nix fmt` (treefmt with ./treefmt.toml) is the formatter of record, and CI
-gates on `nix fmt -- --ci`. The editor (conform.nvim) and the agent harnesses
-delegate to the same pipeline, so there is one formatting decision and it
-lives in ./treefmt.toml, .prettierrc.yaml and .markdownlint-cli2.yaml - see
+gates on `nix fmt -- --ci`. The editor and the opencode harness delegate to
+the same pipeline through `project-fmt` (other harnesses format only when they
+run `nix fmt`), so there is one formatting decision and it lives in ./treefmt.toml, .prettierrc.yaml and .markdownlint-cli2.yaml - see
 ADR 0008 for why it is shaped this way.
 
 - Run `nix fmt` once from the repo root before finishing, whatever you

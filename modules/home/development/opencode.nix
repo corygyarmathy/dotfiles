@@ -65,6 +65,10 @@ in
     # every redeploy.
     home.sessionVariables.OPENCODE_DISABLE_LSP_DOWNLOAD = "true";
 
-    home.packages = [ pkgs.opencode ];
+    home.packages = [
+      pkgs.opencode
+      # The formatter command in opencode.jsonc.
+      (pkgs.project-fmt or (pkgs.callPackage ../../../packages/project-fmt { }))
+    ];
   };
 }

@@ -28,6 +28,15 @@ let
   # The same wrapper `nix fmt` execs. x86_64-linux only, matching the checks
   # wiring in flake.nix.
   formatter = self.formatter.x86_64-linux;
+
+  # What the editor and the opencode harness call. It asks nix for the
+  # project's formatter, and there is no daemon here to answer, so a stub
+  # does - and counts, because not asking again is the point of the script.
+  projectFmt = pkgs.callPackage ../packages/project-fmt { };
+  stubNix = pkgs.writeShellScriptBin "nix" ''
+    echo asked >> "$NIX_STUB_LOG"
+    echo ${formatter}/bin/formatter
+  '';
 in
 pkgs.runCommand "check-fmt-gate" { nativeBuildInputs = [ pkgs.git ]; } ''
     set -eu
@@ -118,6 +127,36 @@ pkgs.runCommand "check-fmt-gate" { nativeBuildInputs = [ pkgs.git ]; } ''
   dirty.md
   dirty.sh
   EOF
+
+    ############################################################
+    # project-fmt must agree with the gate, in place and over
+    # stdin. dirty.md is the sample that matters most: it only
+    # comes out right when both Markdown formatters find this
+    # repo's config from treefmt's temporary file.
+    ############################################################
+    cp ${../.prettierrc.yaml} .prettierrc.yaml
+    cp ${../.markdownlint-cli2.yaml} .markdownlint-cli2.yaml
+    touch flake.nix
+    git add -A
+    export NIX_STUB_LOG="$buildroot/nix-stub.log"
+    export PATH="${stubNix}/bin:$PATH"
+    for f in dirty.py dirty.go dirty.nix dirty.md dirty.sh secrets/dirty.yaml; do
+      cp "$orig/$f" "$f"
+      ${formatter}/bin/formatter "$f" >/dev/null 2>&1
+      cp "$f" "$buildroot/want"
+      cp "$orig/$f" "$f"
+      ${projectFmt}/bin/project-fmt --stdin "$f" < "$f" > "$buildroot/got" 2>/dev/null
+      cmp "$buildroot/want" "$buildroot/got" || fail "project-fmt --stdin disagrees with the gate on $f"
+      cmp -s "$f" "$orig/$f" || fail "project-fmt --stdin wrote to $f"
+      ${projectFmt}/bin/project-fmt "$f" >/dev/null 2>&1
+      cmp "$buildroot/want" "$f" || fail "project-fmt disagrees with the gate on $f"
+    done
+    grep -q '^    - b$' dirty.md || fail "project-fmt ignored the repo's Markdown config"
+    [ -z "$(git ls-files --others)" ] || fail "project-fmt left files behind: $(git ls-files --others)"
+    [ "$(wc -l < "$NIX_STUB_LOG")" = 1 ] || fail "project-fmt rebuilt an unchanged formatter"
+    echo '# changed' >> flake.nix
+    ${projectFmt}/bin/project-fmt dirty.py >/dev/null 2>&1
+    [ "$(wc -l < "$NIX_STUB_LOG")" = 2 ] || fail "project-fmt kept a formatter whose flake changed"
 
     ############################################################
     # A formatter declared without its binary must be a hard

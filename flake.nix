@@ -446,13 +446,12 @@
       # `nix fmt` formats the tree; `nix fmt -- --ci` is what the `lint` CI
       # job runs, and fails on anything it would have changed.
       #
-      # The definition of what runs on each file type is ./treefmt.toml, which
-      # mirrors the editor's formatter set (authoritative per #219 - see
-      # ADR 0008). This wrapper only supplies the binaries. treefmt walks the
+      # The definition of what runs on each file type is ./treefmt.toml
+      # (ADR 0008). This wrapper only supplies the binaries. treefmt walks the
       # tree honouring .gitignore, resolves its tree root from the enclosing
-      # git worktree, and formats a single file when one is handed to it
-      # (`nix fmt -- <file>`), which is also how the agent harnesses format
-      # after a write.
+      # git worktree, and formats a single file when one is handed to it, which
+      # is how the editor and the opencode harness use it, through
+      # packages/project-fmt.
       #
       # Every binary comes from this flake's own nixpkgs rather than whatever
       # happens to be on a PATH, so the versions deciding the gate are the

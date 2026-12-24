@@ -7,7 +7,7 @@
 #
 # `priority` is load-bearing where two formatters share a file type:
 # prettier runs before markdownlint-cli2 on Markdown, goimports before
-# gofumpt on Go - the same order the editor applies them in.
+# gofumpt on Go.
 #
 # Two lists mirror the formatters here, and change with them: the
 # `runtimeInputs` in flake.nix (the pinned binaries; checks/fmt-gate fails
