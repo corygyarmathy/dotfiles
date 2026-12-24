@@ -219,7 +219,9 @@ in
     # `ready-for-agent` issues with nobody asking. The kill switch is
     # `enable = false`.
     afk-agent = {
-      enable = true;
+      # Off since 2026-12-24: it had not been working for some time, and should
+      # not pick up work unattended until it does.
+      enable = false;
       repo = "corygyarmathy/dotfiles";
       # The App's id, from its settings URL (ADR 0006). Not a secret.
       appId = "4882603";
