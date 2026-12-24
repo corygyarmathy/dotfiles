@@ -146,6 +146,9 @@
   # The power-profiles-daemon interface, which lets the desktop read and change
   # the profile without root.
   services.tlp.pd.enable = true;
+  # TLP asks for "low-power", which this firmware does not have, so power saver
+  # would leave it on whatever it was using before.
+  services.tlp.settings.PLATFORM_PROFILE_ON_SAV = "quiet";
   # The battery, for the Quickshell bar. Waybar reads it from the kernel itself.
   services.upower.enable = true;
 
