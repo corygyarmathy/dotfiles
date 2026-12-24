@@ -67,5 +67,7 @@
     small = 11;
     detail = 12;
     body = 13;
+    # The clock on the lock screen, read from across a room.
+    clock = 96;
   };
 }

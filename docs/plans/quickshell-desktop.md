@@ -92,17 +92,17 @@ The window is kept while hidden, and its rows are reused, because making them ta
 
 ### Lock, idle and night light
 
-The lock screen is Quickshell's `WlSessionLock` with its PAM service, running as its own `qs` instance and unit, so a crash in the bar cannot take the lock down. Three layers cover the lock itself dying:
+The lock screen is Quickshell's `WlSessionLock` with its PAM service, running as its own `qs` instance and unit, so a crash in the bar cannot take the lock down. It is started to lock and ends when unlocked, so its unit running means the session is locked, and there is no old copy waiting after a rebuild. Three layers cover the lock itself dying:
 
-- Hyprland's `misc:allow_session_lock_restore = true`, so a restarted locker is accepted.
-- On start, the lock locks again if logind reports the session as locked.
-- hypridle's lock command falls back to hyprlock when the shell does not answer.
+- Hyprland's `misc:allow_session_lock_restore = true`, so a restarted locker is accepted. Hyprland would show the windows for a moment while that happens, so the lock sets `misc:lockdead_screen_delay` to 0 first.
+- A lock that crashed or was killed is started again. systemd counts a lock as started only once Hyprland reports the session as secure.
+- A lock that keeps crashing, does not lock in time or cannot check passwords is replaced by hyprlock, also while the session is locked.
 
 hypridle stays, because Quickshell's `IdleMonitor` cannot see logind's sleep and lock signals. Night light stays on hyprsunset, controlled from its tile.
 
 ### One gate
 
-A VM test starts a headless sway and runs `qs` against the deployed config. It passes only if `Configuration Loaded` appears with no `WARN scene`, `ReferenceError` or `TypeError` line before the timeout. A shell that does not load leaves no bar, no notifications and no launcher. No other gate is added until a real silent failure earns one.
+A VM test starts a headless sway and runs `qs` against the deployed config. It passes only if `Configuration Loaded` appears with no `WARN scene`, `ReferenceError` or `TypeError` line before the timeout. A shell that does not load leaves no bar, no notifications and no launcher. The lock screen has a VM test of its own, because its failure locks the user out. No other gate is added until a real silent failure earns one.
 
 ## Sequence
 

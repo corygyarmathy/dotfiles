@@ -17,7 +17,7 @@ hl.bind(
 	hl.dsp.exec_cmd("ghostty +new-window --working-directory=$HOME -e yazi"),
 	{ description = "File manager" }
 )
-hl.bind(mod .. " + S", hl.dsp.exec_cmd("pgrep hyprlock || hyprlock"), { description = "Lock the screen" })
+hl.bind(mod .. " + S", hl.dsp.exec_cmd("loginctl lock-session"), { description = "Lock the screen" })
 
 hl.bind(
 	mod .. " + Q",

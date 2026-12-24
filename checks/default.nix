@@ -456,6 +456,7 @@ in
   everything-presence-zone-configurator = testLib.mkTest ./everything-presence-zone-configurator.nix;
   home-assistant = testLib.mkTest ./home-assistant.nix;
   host-alive = testLib.mkTest ./host-alive.nix;
+  lock-screen = testLib.mkTest ./lock-screen.nix;
   matrix-display = testLib.mkTest (import ./matrix-display.nix { inherit pkgs; });
   media-nfs-recovery = testLib.mkTest ./media-nfs-recovery.nix;
   monitoring = testLib.mkTest ./monitoring.nix;
