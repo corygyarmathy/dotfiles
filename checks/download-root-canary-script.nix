@@ -22,33 +22,21 @@
 # (never a copy) and driven through the environment overrides the script
 # supports, against fixture mountinfo and a scratch sentinel.
 {
-  inputs,
   pkgs,
-  self,
+  testLib,
 }:
 let
-  eval = inputs.nixpkgs.lib.nixosSystem {
-    system = "x86_64-linux";
-    specialArgs = {
-      inherit self inputs;
-    };
-    modules = [
-      # The service modules assume sops-nix is imported (checks/lib.nix does
-      # this for every test node); monitoring.nix declares secrets against it,
-      # and a host without it refuses the whole option.
-      inputs.sops-nix.nixosModules.sops
-      ../modules/services/media-stack/media-stack.nix
-      ../modules/services/media-stack/download-root-canary.nix
-      ../modules/services/monitoring/monitoring.nix
-      ../modules/services/nas-storage.nix
-      {
-        cg.service.media-stack.enable = true;
-        cg.service.media-stack.canary.enable = true;
-        cg.service.monitoring.enable = true;
-        system.stateVersion = "24.11";
-      }
-    ];
-  };
+  eval = testLib.evalService [
+    ../modules/services/media-stack/media-stack.nix
+    ../modules/services/media-stack/download-root-canary.nix
+    ../modules/services/monitoring/monitoring.nix
+    ../modules/services/nas-storage.nix
+    {
+      cg.service.media-stack.enable = true;
+      cg.service.media-stack.canary.enable = true;
+      cg.service.monitoring.enable = true;
+    }
+  ];
 
   execStartValue = eval.config.systemd.services.download-root-canary.serviceConfig.ExecStart;
   execStart = if builtins.isList execStartValue then execStartValue else [ execStartValue ];

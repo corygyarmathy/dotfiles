@@ -80,32 +80,28 @@ in
   # the config are checked structurally, never read.
   alertmanager-config =
     let
-      eval = inputs.nixpkgs.lib.nixosSystem {
-        system = "x86_64-linux";
-        modules = [
-          inputs.sops-nix.nixosModules.sops
-          ../modules/services/monitoring/monitoring.nix
-          (
-            { ... }:
-            {
-              cg.service.monitoring = {
+      eval = testLib.evalService [
+        ../modules/services/monitoring/monitoring.nix
+        (
+          { ... }:
+          {
+            cg.service.monitoring = {
+              enable = true;
+              alertmanager = {
                 enable = true;
-                alertmanager = {
-                  enable = true;
-                  ntfy.enable = true;
-                  email = {
-                    to = "root@example.com";
-                    from = "alerts@example.com";
-                    authUsername = "alerts";
-                  };
+                ntfy.enable = true;
+                email = {
+                  to = "root@example.com";
+                  from = "alerts@example.com";
+                  authUsername = "alerts";
                 };
-                scrapeTargets = [ "localhost:9100" ];
-                cloudflaredTarget = "localhost:20241";
               };
-            }
-          )
-        ];
-      };
+              scrapeTargets = [ "localhost:9100" ];
+              cloudflaredTarget = "localhost:20241";
+            };
+          }
+        )
+      ];
     in
     pkgs.runCommand "check-alertmanager-config"
       {
@@ -160,17 +156,14 @@ in
   # recognised" fall-through is asserted exactly, not just as non-zero.
   bless-boot-guard =
     let
-      eval = inputs.nixpkgs.lib.nixosSystem {
-        system = "x86_64-linux";
-        modules = [
-          ../modules/nixos/boot-counting.nix
-          {
-            boot.loader.systemd-boot.enable = true;
-            boot.loader.efi.canTouchEfiVariables = true;
-            cg.boot-counting.enable = true;
-          }
-        ];
-      };
+      eval = testLib.evalService [
+        ../modules/nixos/boot-counting.nix
+        {
+          boot.loader.systemd-boot.enable = true;
+          boot.loader.efi.canTouchEfiVariables = true;
+          cg.boot-counting.enable = true;
+        }
+      ];
       execStart = builtins.filter (
         s: s != ""
       ) eval.config.systemd.services."systemd-bless-boot".serviceConfig.ExecStart;
@@ -251,21 +244,17 @@ in
   # being dropped so the `connectivity-change` branch never fires.
   auto-upgrade-build-gate =
     let
-      eval = inputs.nixpkgs.lib.nixosSystem {
-        system = "x86_64-linux";
-        modules = [
-          ../modules/nixos/auto-upgrade.nix
-          {
-            networking.hostName = "check-md";
-            networking.networkmanager.enable = true;
-            system.stateVersion = "24.11";
-            cg.auto-upgrade = {
-              enable = true;
-              flake = "github:corygyarmathy/dotfiles/deploy";
-            };
-          }
-        ];
-      };
+      eval = testLib.evalService [
+        ../modules/nixos/auto-upgrade.nix
+        {
+          networking.hostName = "check-md";
+          networking.networkmanager.enable = true;
+          cg.auto-upgrade = {
+            enable = true;
+            flake = "github:corygyarmathy/dotfiles/deploy";
+          };
+        }
+      ];
       buildScript = eval.config.systemd.services.nixos-upgrade-build.script;
       dispatchers = eval.config.networking.networkmanager.dispatcherScripts;
       retryScript = builtins.concatStringsSep "\n" (
@@ -433,10 +422,10 @@ in
   deploy-sudo = testLib.mkTest ./deploy-sudo.nix;
   download-root-canary = testLib.mkTest ./download-root-canary.nix;
   download-root-canary-script = import ./download-root-canary-script.nix {
-    inherit pkgs inputs self;
+    inherit pkgs testLib;
   };
   download-root-safety = import ./download-root-safety.nix {
-    inherit pkgs inputs self;
+    inherit pkgs testLib;
     lib = pkgs.lib;
   };
   # Not a VM: a VM has no BCM registers to map; the file says what evaluation
@@ -467,7 +456,7 @@ in
 
   # Not a VM: what it asserts is a shape in the generated configuration, and
   # the file says why that shape is worth a check of its own.
-  publish = import ./publish.nix { inherit pkgs self inputs; };
+  publish = import ./publish.nix { inherit pkgs self testLib; };
 
   # Not a VM either; the file says why a headless compositor is enough.
   quickshell-loads = import ./quickshell-loads.nix { inherit pkgs self; };

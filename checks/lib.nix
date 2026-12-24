@@ -43,4 +43,22 @@ in
         documentation.enable = false;
       };
     };
+
+  # The static path beside mkTest's VM: evaluates a list of modules as a
+  # minimal host and returns the nixosSystem result, so a check can read one
+  # generated artefact out of `.config`. Nothing is booted.
+  evalService =
+    modules:
+    inputs.nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      specialArgs = { inherit self inputs; };
+      modules = [
+        # As in mkTest. A service module that declares a secret will not
+        # evaluate without it.
+        inputs.sops-nix.nixosModules.sops
+        # Only silences the unset warning; nothing here has state to migrate.
+        { system.stateVersion = lib.mkDefault "24.11"; }
+      ]
+      ++ modules;
+    };
 }

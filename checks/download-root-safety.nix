@@ -13,36 +13,25 @@
 # while their assertion is actually true), and the guard's messages are plain
 # strings, so this is safe.
 {
-  inputs,
   lib,
   pkgs,
-  self,
+  testLib,
 }:
 let
   mkEval =
     dpath:
-    inputs.nixpkgs.lib.nixosSystem {
-      system = "x86_64-linux";
-      specialArgs = {
-        inherit self inputs;
-      };
-      modules = [
-        # The service modules assume sops-nix is imported (checks/lib.nix does
-        # this for every test node).
-        inputs.sops-nix.nixosModules.sops
-        ../modules/services/media-stack/media-stack.nix
-        ../modules/services/media-stack/download-root-canary.nix
-        ../modules/services/media-stack/suwayomi.nix
-        ../modules/services/monitoring/monitoring.nix
-        ../modules/services/nas-storage.nix
-        {
-          cg.service.media-stack.enable = true;
-          cg.service.suwayomi.enable = true;
-          cg.service.suwayomi.downloadPath = dpath;
-          system.stateVersion = "24.11";
-        }
-      ];
-    };
+    testLib.evalService [
+      ../modules/services/media-stack/media-stack.nix
+      ../modules/services/media-stack/download-root-canary.nix
+      ../modules/services/media-stack/suwayomi.nix
+      ../modules/services/monitoring/monitoring.nix
+      ../modules/services/nas-storage.nix
+      {
+        cg.service.media-stack.enable = true;
+        cg.service.suwayomi.enable = true;
+        cg.service.suwayomi.downloadPath = dpath;
+      }
+    ];
 
   guardTripped =
     dpath:

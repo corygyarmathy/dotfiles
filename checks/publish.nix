@@ -28,7 +28,7 @@
 {
   pkgs,
   self,
-  inputs,
+  testLib,
 }:
 let
   inherit (pkgs) lib;
@@ -55,65 +55,61 @@ let
       };
     };
 
-  fixture = inputs.nixpkgs.lib.nixosSystem {
-    system = "x86_64-linux";
-    modules = [
-      inputs.sops-nix.nixosModules.sops
-      ../modules/services/reverse-proxy.nix
-      ../modules/services/cloudflare-tunnel.nix
-      ../modules/services/monitoring/monitoring.nix
-      fakeService
-      (
-        { config, ... }:
-        {
-          # A fleet that is not this one, for the reason checks/
-          # reverse-proxy.nix gives: the assertions below are about the
-          # registry, not about gyarmathy.co.
-          cg.fleet = {
-            domain = "example.test";
-            lan.cidr = "10.0.0.0/24";
-            hosts = { };
-            roles = { };
+  fixture = testLib.evalService [
+    ../modules/services/reverse-proxy.nix
+    ../modules/services/cloudflare-tunnel.nix
+    ../modules/services/monitoring/monitoring.nix
+    fakeService
+    (
+      { config, ... }:
+      {
+        # A fleet that is not this one, for the reason checks/
+        # reverse-proxy.nix gives: the assertions below are about the
+        # registry, not about gyarmathy.co.
+        cg.fleet = {
+          domain = "example.test";
+          lan.cidr = "10.0.0.0/24";
+          hosts = { };
+          roles = { };
+        };
+
+        # The port a real module would carry in its own option. Nothing
+        # below repeats the number; the point is that changing it here
+        # changes all three consumers.
+        cg.service.widget.port = 9999;
+
+        cg.publish = {
+          widget.localOnly = false;
+
+          # LAN-only: a vhost and a probe, but no ingress.
+          inside = {
+            port = 4444;
+            localOnly = true;
           };
 
-          # The port a real module would carry in its own option. Nothing
-          # below repeats the number; the point is that changing it here
-          # changes all three consumers.
-          cg.service.widget.port = 9999;
-
-          cg.publish = {
-            widget.localOnly = false;
-
-            # LAN-only: a vhost and a probe, but no ingress.
-            inside = {
-              port = 4444;
-              localOnly = true;
-            };
-
-            # Published but deliberately unwatched, which is the only way to
-            # be published and unprobed.
-            quiet = {
-              port = 5555;
-              probe = false;
-            };
+          # Published but deliberately unwatched, which is the only way to
+          # be published and unprobed.
+          quiet = {
+            port = 5555;
+            probe = false;
           };
+        };
 
-          cg.service = {
-            reverse-proxy = {
-              enable = true;
-              email = "test@example.invalid";
-              cloudflareTokenFile = "/dev/null";
-            };
-            cloudflare-tunnel.enable = true;
-            monitoring = {
-              enable = true;
-              prometheus.enable = true;
-            };
+        cg.service = {
+          reverse-proxy = {
+            enable = true;
+            email = "test@example.invalid";
+            cloudflareTokenFile = "/dev/null";
           };
-        }
-      )
-    ];
-  };
+          cloudflare-tunnel.enable = true;
+          monitoring = {
+            enable = true;
+            prometheus.enable = true;
+          };
+        };
+      }
+    )
+  ];
 
   fixtureCfg = fixture.config;
 
