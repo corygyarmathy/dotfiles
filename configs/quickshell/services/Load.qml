@@ -11,16 +11,23 @@ Singleton {
 
   readonly property alias cpu: cpu
   readonly property alias memory: memory
+  readonly property alias swap: swap
   readonly property alias disk: disk
   readonly property alias temperature: temperature
 
+  // Memory that is full is no problem while there is swap left to take it.
+  readonly property bool memoryShort: memory.high && (swap.high || !swap.known)
+
   property real memoryFree: 0
+  property real swapFree: 0
   property real diskFree: 0
 
   // Busy and total time at the last sample.
   property var lastCpu: null
 
-  function gigabytes(bytes: real): string {
+  function size(bytes: real): string {
+    if (bytes < 2 ** 30)
+      return `${Math.round(bytes / 2 ** 20)} MB`;
     return `${(bytes / 2 ** 30).toFixed(bytes < 10 * 2 ** 30 ? 1 : 0)} GB`;
   }
 
@@ -44,6 +51,13 @@ Singleton {
     id: memory
 
     limit: 90
+  }
+
+  // Lower, because swap that is filling up does not take long to run out.
+  Reading {
+    id: swap
+
+    limit: 75
   }
 
   Reading {
@@ -99,6 +113,10 @@ Singleton {
       const available = kilobytes("MemAvailable");
       root.memoryFree = available * 1024;
       memory.add(100 * (1 - available / kilobytes("MemTotal")));
+      const swapFree = kilobytes("SwapFree");
+      root.swapFree = swapFree * 1024;
+      // Not a number, and so not counted, on a machine without swap.
+      swap.add(100 * (1 - swapFree / kilobytes("SwapTotal")));
     }
   }
 

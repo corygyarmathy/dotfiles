@@ -34,6 +34,7 @@ pkgs.runCommand "check-quickshell-loads"
       quickshell.package
       pkgs.sway-unwrapped
       pkgs.dbus
+      self.packages.x86_64-linux.top-processes
       pkgs.libnotify
     ];
     FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.nerd-fonts.hack ]; };

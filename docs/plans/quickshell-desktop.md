@@ -35,8 +35,8 @@ The cost is a bespoke shell on a pre-1.0 framework. See _Risks_.
 
 Vertical, 40px, on the left edge of every output. Groups are separated by gaps. Navigation and attention sit at the top, state and system at the bottom, and the empty space falls between them.
 
-- _Navigation:_ the workspaces on that output as digits, then the active project.
-- _Attention, empty when all is well:_ failed units, a pending upgrade, and CPU, memory, disk or temperature only past a threshold, with the number.
+- _Navigation:_ the workspaces on that output as digits.
+- _Attention, empty when all is well:_ failed units, a pending upgrade, and CPU, memory, disk or temperature only past a threshold, with the number. Memory counts only once swap is filling up too, because until then swap absorbs it.
 - _State, only while true:_ held modifiers, media, microphone or screen in use, then active modes (night light, muted microphone), then the tray. Clicking a mode's icon turns it off, and clicking a tray icon opens its menu. Hex is left out of _microphone in use_, because it keeps the microphone open while idle.
 - _Switches:_ do not disturb and stay awake. They are always there, so one click turns them on or off, and they change shape and colour when on, because a forgotten do not disturb costs a day of notifications.
 - _System:_ system, display, network, bluetooth, audio, battery with its percentage, clock, power. The clock is `HH` over `MM`, with the weekday and day number beneath.
@@ -70,7 +70,7 @@ Panels are fused to the bar at the height of the icon that opened them, with the
 - **Battery:** charge and time left, then the power profile.
 - **Display:** the brightness of each display, and night light.
 
-**System** shows failed units with their journal, upgrade status, and telemetry with thresholds marked. **Calendar and notifications** shows a month, a do-not-disturb toggle and the notification history. A popup that goes away stays in the history with its actions working, and a dot on the clock marks anything not yet looked at, so that do not disturb never loses a notification. **Session** offers lock, log out, suspend, reboot and power off, without a confirmation dialog, because opening the panel was the first deliberate step.
+**System** shows failed units with their journal, upgrade status, telemetry with thresholds marked, and the programs using the most. **Calendar and notifications** shows a month, a do-not-disturb toggle and the notification history. A popup that goes away stays in the history with its actions working, and a dot on the clock marks anything not yet looked at, so that do not disturb never loses a notification. **Session** offers lock, log out, suspend, reboot and power off, without a confirmation dialog, because opening the panel was the first deliberate step.
 
 Notification popups appear top-right, away from the bar. The OSD appears beside the audio icon for both volume and brightness, takes no input and disappears after a timeout.
 

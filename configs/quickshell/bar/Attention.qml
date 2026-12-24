@@ -47,10 +47,10 @@ Column {
 
   AttentionIcon {
     name: "memory"
-    visible: Load.memory.high
+    visible: Load.memoryShort
     icon: "\u{F035B}" // memory
     number: Load.memory.value
-    tip: `Memory ${Load.memory.value}% used, ${Load.gigabytes(Load.memoryFree)} free`
+    tip: Load.swap.known ? `Memory ${Load.memory.value}% and swap ${Load.swap.value}% used` : `Memory ${Load.memory.value}% used`
   }
 
   AttentionIcon {
@@ -58,7 +58,7 @@ Column {
     visible: Load.disk.high
     icon: "\u{F02CA}" // harddisk
     number: Load.disk.value
-    tip: `Disk ${Load.disk.value}% used, ${Load.gigabytes(Load.diskFree)} free`
+    tip: `Disk ${Load.disk.value}% used, ${Load.size(Load.diskFree)} free`
   }
 
   AttentionIcon {

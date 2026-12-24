@@ -25,6 +25,9 @@ pkgs: {
   # Which modifier keys are held, for either desktop shell
   held-modifiers = pkgs.callPackage ./held-modifiers { };
 
+  # What is using the most memory and processor time, for the system panel
+  top-processes = pkgs.callPackage ./top-processes { };
+
   # Media player waybar module
   waybar-media = pkgs.callPackage ./waybar-media { };
 
