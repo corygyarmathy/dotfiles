@@ -11,6 +11,8 @@ Singleton {
 
   property string name: ""
   property string output: ""
+  // The attention icon that opened it, or nothing for the panel's own icon.
+  property string origin: ""
   // Opened by a keybind, so the first choice should be ready to press.
   property bool byKeyboard: false
 
@@ -19,7 +21,14 @@ Singleton {
       close();
       return;
     }
+    show(name, output, byKeyboard, "");
+  }
+
+  function show(name: string, output: string, byKeyboard: bool, origin: string): void {
+    // Closed first, because a panel that is open does not move.
+    close();
     root.byKeyboard = byKeyboard;
+    root.origin = origin;
     root.output = output;
     root.name = name;
   }

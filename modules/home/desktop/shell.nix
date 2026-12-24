@@ -29,6 +29,7 @@ in
         modifiers.enable = classic;
       };
       auto-upgrade-desktop.enable = classic;
+      failed-units.enable = classic;
 
       network-menu.enable = classic;
       bluetooth-menu.enable = classic;

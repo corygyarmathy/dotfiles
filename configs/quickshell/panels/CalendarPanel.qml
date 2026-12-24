@@ -31,19 +31,11 @@ Panel {
       text: Notifications.entries.length > 0 ? "Notifications" : "No notifications"
     }
 
-    Pressable {
+    TextButton {
       visible: Notifications.entries.length > 0
       anchors.right: parent.right
-      width: clear.width + 2 * Theme.space
-      height: parent.height
+      text: "Clear all"
       onClicked: Notifications.clear()
-
-      Label {
-        id: clear
-
-        anchors.centerIn: parent
-        text: "Clear all"
-      }
     }
   }
 

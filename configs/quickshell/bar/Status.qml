@@ -13,6 +13,7 @@ Column {
 
   function iconFor(panel: string): Item {
     return {
+      system: system,
       display: display,
       network: network,
       bluetooth: bluetooth,
@@ -24,7 +25,7 @@ Column {
   component PanelIcon: BarIcon {
     required property string panel
 
-    open: Panels.name === panel && Panels.output === root.output
+    open: Panels.name === panel && Panels.output === root.output && Panels.origin === ""
     onClicked: Panels.toggle(panel, root.output, false)
   }
 
@@ -45,6 +46,16 @@ Column {
     tip: `Stay awake: ${Modes.stayAwake ? "on, the screen will not lock or sleep by itself" : "off"}`
     hint: "Click to toggle"
     onClicked: Modes.stayAwake = !Modes.stayAwake
+  }
+
+  // The way into the panel and not a reading, so it never changes.
+  PanelIcon {
+    id: system
+
+    panel: "system"
+    icon: "\u{F061A}" // chip
+    tip: "System"
+    hint: "Failed units, updates and load, Super+I"
   }
 
   PanelIcon {

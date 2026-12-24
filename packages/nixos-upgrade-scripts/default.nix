@@ -1,6 +1,6 @@
 # packages/nixos-upgrade-scripts/default.nix
 #
-# Waybar front-end for the NixOS upgrade module on desktops.
+# Desktop front-end for the NixOS upgrade module.
 #
 # This used to be ~1800 lines of Python that ran `nix flake update`, decided
 # what to build, built it, applied it, committed the result, and kept a JSON
@@ -24,13 +24,22 @@
 }:
 let
   status = writeShellApplication {
-    name = "nixos-upgrade-waybar";
+    name = "nixos-upgrade-status";
     runtimeInputs = [
       jq
       systemd
       fwupd
     ];
-    text = builtins.readFile ./waybar-status.sh;
+    text = builtins.readFile ./status.sh;
+  };
+
+  waybar = writeShellApplication {
+    name = "nixos-upgrade-waybar";
+    runtimeInputs = [
+      jq
+      status
+    ];
+    text = "nixos-upgrade-status | jq -c -f ${./waybar-status.jq}";
   };
 
   click = writeShellApplication {
@@ -50,11 +59,12 @@ symlinkJoin {
   name = "nixos-upgrade-scripts";
   paths = [
     status
+    waybar
     click
   ];
 
   meta = {
-    description = "Waybar indicator and click handler for NixOS upgrades";
+    description = "Desktop indicator and click handler for NixOS upgrades";
     license = lib.licenses.mit;
     platforms = lib.platforms.linux;
   };
