@@ -25,6 +25,11 @@ pkgs.runCommand "check-ci-nix-build" { } ''
     nar-500-coloured)
       printf '\033[31;1merror:\033[0m unable to download '"'"'https://x.cachix.org/nar/\033[35;1ma\033[0m.nar.zst'"'"': HTTP error 500\n' >&2
       exit 1 ;;
+    # No HTTP status: the connection itself failed, past Nix's own retries.
+    nar-dropped)
+      echo "warning: unable to download 'https://x.cachix.org/nar/a.nar.zst': Server returned nothing (no headers, no data) (52) Empty reply from server; retrying in 181 ms (attempt 4/5)" >&2
+      echo "error: unable to download 'https://x.cachix.org/nar/a.nar.zst': Server returned nothing (no headers, no data) (52) Empty reply from server" >&2
+      exit 1 ;;
     archive)
       printf 'error:\n       … while evaluating\n\n       error: Failed to open archive (Unrecognized archive format)\n' >&2
       exit 1 ;;
@@ -88,6 +93,7 @@ pkgs.runCommand "check-ci-nix-build" { } ''
     || fail "the warning does not name the error"
   expect "nar-500-coloured ok" 2 0 "$good"
   expect "nar-500-dependency ok" 2 0 "$good"
+  expect "nar-dropped ok" 2 0 "$good"
   expect "archive ok" 2 0 "$good"
   grep -qF "::error: Failed to open archive" stderr || fail "the warning does not name the error"
 

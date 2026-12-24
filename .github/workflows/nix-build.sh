@@ -44,7 +44,7 @@ if [ "$status" -ne 0 ]; then
 	sed 's/\x1b\[[0-9;]*m//g' "$work/stderr" >"$work/plain"
 	matched=""
 	if ! grep -qE "^ *(Reason: builder |error: (builder for |timed out after ))" "$work/plain"; then
-		matched="$(grep -m1 -E "^ *error: (unable to download '[^']*': HTTP error [0-9]+|Failed to open archive \()" "$work/plain")"
+		matched="$(grep -m1 -E "^ *error: (unable to download '[^']*': |Failed to open archive \()" "$work/plain")"
 	fi
 	if [ -n "$matched" ]; then
 		matched="${matched#"${matched%%[! ]*}"}"
