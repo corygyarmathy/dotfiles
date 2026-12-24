@@ -5,8 +5,9 @@
 # working guard from one that never fires - this check can.
 #
 # Each case is homelab01 with one change, so the guard is tested against what
-# production evaluates rather than a copy of it. Only failing assertions have
-# their message forced, as in ./download-root-safety.nix.
+# production evaluates rather than a copy of it. The agent is forced on, because
+# the module asserts nothing while homelab01 has it switched off. Only failing
+# assertions have their message forced, as in ./download-root-safety.nix.
 #
 # Covers the intake pair so far; the module's other assertions are #296's.
 {
@@ -21,7 +22,7 @@ let
     afk:
     let
       eval = self.nixosConfigurations.homelab01.extendModules {
-        modules = [ { cg.service.afk-agent = lib.mapAttrs (_: lib.mkForce) afk; } ];
+        modules = [ { cg.service.afk-agent = lib.mapAttrs (_: lib.mkForce) ({ enable = true; } // afk); } ];
       };
     in
     map (a: a.message) (builtins.filter (a: !a.assertion) eval.config.assertions);
