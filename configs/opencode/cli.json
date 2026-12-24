@@ -4,7 +4,7 @@
     "name": "kanagawa"
   },
   "attention": {
-    "notifications": false,
+    "notifications": true,
     "sound": true,
     "volume": 0.4
   },
