@@ -35,7 +35,7 @@ List {
     icon: "\u{F0415}" // plus
     label: "Pair a new device"
     onClicked: {
-      Quickshell.execDetached(["blueman-manager"]);
+      Run.start(["blueman-manager"], "");
       Panels.close();
     }
   }

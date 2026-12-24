@@ -27,20 +27,25 @@ func runPick() error {
 		// User dismissed the picker; not an error.
 		return nil
 	}
+	return openProject(*choice)
+}
 
-	exists, err := workspaceExists(choice.Workspace())
+// openProject switches to a project's workspace, creating and seeding it on
+// first open.
+func openProject(p Project) error {
+	exists, err := workspaceExists(p.Workspace())
 	if err != nil {
 		return err
 	}
 
-	if err := switchToWorkspace(choice.Workspace()); err != nil {
+	if err := switchToWorkspace(p.Workspace()); err != nil {
 		return err
 	}
 
 	// Only seed a fresh workspace; switching back to an existing project
 	// must not spawn duplicate windows.
 	if !exists {
-		if err := initWorkspace(*choice); err != nil {
+		if err := initWorkspace(p); err != nil {
 			return fmt.Errorf("seeding workspace: %w", err)
 		}
 	}

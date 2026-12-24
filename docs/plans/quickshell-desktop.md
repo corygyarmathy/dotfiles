@@ -88,7 +88,7 @@ Centred. By default it searches apps and evaluates arithmetic; a prefix switches
 | `>`    | session and shell actions |                 |
 | `/`    | lists the prefixes        |                 |
 
-Nested choices rewrite the query and keep the launcher open. A dmenu-style entry point accepts a list on stdin so that scripts not yet rewritten can use the launcher. Delete it once nothing calls it.
+Nested choices rewrite the query and keep the launcher open. Applications and projects that are chosen most come first, and open windows are listed with the previous one first, so that `Super+W` and Enter goes back to it. Applications start through Hyprland, so that they do not belong to the shell and close when it restarts. There is no dmenu-style entry point, because no script needs one: the screenshot tool asked its one question through rofi, and a button on its notification replaces that.
 
 ### Lock, idle and night light
 

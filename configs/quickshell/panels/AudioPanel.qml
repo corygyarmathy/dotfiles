@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import qs.services
 import qs.theme
 import qs.widgets
@@ -45,7 +44,7 @@ Panel {
     icon: "\u{F066A}" // tune-vertical
     label: "Open the mixer"
     onClicked: {
-      Quickshell.execDetached(["pavucontrol"]);
+      Run.start(["pavucontrol"], "");
       Panels.close();
     }
   }

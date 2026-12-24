@@ -39,6 +39,10 @@ in
       dnd.enable = classic;
 
       swayosd.enable = classic;
+
+      rofi.enable = classic;
+      power-menu.enable = classic;
+      keybind-sheet.enable = classic;
     };
 
     # With none, notifications are lost without a word. With two, whichever

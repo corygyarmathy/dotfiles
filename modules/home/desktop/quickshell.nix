@@ -26,6 +26,8 @@ let
 
   top-processes = pkgs.top-processes or (pkgs.callPackage ../../../packages/top-processes { });
 
+  keybind-sheet = pkgs.keybind-sheet or (pkgs.callPackage ../../../packages/keybind-sheet { });
+
   # Only the pairing window. The whole package would also bring its applet,
   # which starts itself.
   blueman-manager = pkgs.runCommand "blueman-manager" { } ''
@@ -50,8 +52,10 @@ in
     home.packages = [
       blueman-manager
       held-modifiers
+      keybind-sheet.parse # the launcher's list of keybinds
       pkgs.btop # opened from the system panel
       pkgs.libnotify # notify-send
+      pkgs.wl-clipboard # wl-copy, for what the launcher copies
       top-processes
     ];
 

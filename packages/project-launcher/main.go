@@ -15,6 +15,8 @@ const usage = `project-launcher — project workspace manager for Hyprland
 
 Usage:
   project-launcher pick     Open the rofi picker and switch to a project
+  project-launcher list     Print the projects as JSON lines, for Quickshell
+  project-launcher open     Switch to the project with the given slug
   project-launcher waybar   Stream JSON updates for the waybar module
   project-launcher current  Print the active project name (empty if none)
   project-launcher close    Close all windows in the current project workspace
@@ -38,6 +40,14 @@ func main() {
 	switch os.Args[1] {
 	case "pick":
 		err = runPick()
+	case "list":
+		err = runList()
+	case "open":
+		if len(os.Args) != 3 {
+			fmt.Fprint(os.Stderr, usage)
+			os.Exit(2)
+		}
+		err = runOpen(os.Args[2])
 	case "waybar":
 		err = runWaybar()
 	case "current":

@@ -29,7 +29,8 @@ in
     services.wl-clip-persist.enable = true;
 
     # The menu is the same toggle's other half: clipboard history without a
-    # way to recall it is a store that only grows.
-    home.packages = [ clipboard-menu ];
+    # way to recall it is a store that only grows. In Quickshell the launcher
+    # recalls it.
+    home.packages = lib.optional config.cg.home.rofi.enable clipboard-menu;
   };
 }

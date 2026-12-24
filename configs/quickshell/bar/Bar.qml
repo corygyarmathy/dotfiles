@@ -4,6 +4,7 @@ import Quickshell.Wayland
 import qs.panels
 import qs.services
 import qs.theme
+import qs.widgets
 
 PanelWindow {
   id: bar
@@ -100,6 +101,22 @@ PanelWindow {
     output: bar.screen?.name ?? ""
 
     anchors {
+      bottom: power.top
+      bottomMargin: Theme.space
+      horizontalCenter: parent.horizontalCenter
+    }
+  }
+
+  BarIcon {
+    id: power
+
+    icon: "\u{F0425}" // power
+    tip: "Lock, suspend or power off"
+    hint: "Super+Escape"
+    open: Panels.name === "session" && Panels.output === bar.screen?.name
+    onClicked: Panels.toggle("session", bar.screen?.name ?? "", false)
+
+    anchors {
       bottom: parent.bottom
       bottomMargin: Theme.space
       horizontalCenter: parent.horizontalCenter
@@ -178,6 +195,15 @@ PanelWindow {
       host: bar
       // The group and not the icon, which goes away with what it reported.
       icon: Panels.origin ? attention : status.iconFor("system")
+    }
+  }
+
+  PanelLoader {
+    panel: "session"
+
+    SessionPanel {
+      host: bar
+      icon: power
     }
   }
 
