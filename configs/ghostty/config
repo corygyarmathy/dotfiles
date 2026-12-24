@@ -5,9 +5,12 @@
 # Appearance
 # ==============================================================================
 
-# Background transparency
+# Background transparency and blur. Ghostty 1.4 calls the latter
+# `background-blur`; the old `background-blur-radius` still works but logs a
+# deprecation warning on every reload. On Wayland any enabled value uses
+# Hyprland's blur.
 background-opacity = 0.85
-background-blur-radius = 20
+background-blur = true
 
 # Font settings
 font-family = "Hack Nerd Font"
@@ -35,7 +38,9 @@ cursor-style-blink = true
 # Scrollback
 # ==============================================================================
 
-scrollback-limit = 10000
+# Ghostty 1.4 renamed `scrollback-limit` to `scrollback-limit-bytes` (so the
+# old key meant 10 KB, not 10k lines). Keep the intended line limit.
+scrollback-limit-lines = 10000
 
 # ==============================================================================
 # Process
@@ -61,3 +66,10 @@ keybind = ctrl+enter=unbind
 
 # Uncomment to enable custom shader
 custom-shader = ./shaders/shader.glsl
+
+# With a custom shader loaded, Ghostty's default animation loop redraws the
+# focused terminal at ~120 fps even when nothing changed. That keeps the
+# compositor blurring a translucent window continuously, which is enough to
+# saturate the Intel iGPU on this laptop while an agent TUI is running. The
+# shader still draws on real terminal updates.
+custom-shader-animation = false
