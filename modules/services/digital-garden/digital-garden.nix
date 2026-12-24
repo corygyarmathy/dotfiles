@@ -664,8 +664,10 @@ in
     # service running and the site silently ageing, invisible to both the
     # builder and the HTTP probe. This exports the age of the last completed
     # sync cycle as a textfile metric, so DigitalGardenSyncStale can alert on
-    # its absence. Runs as root like every other exporter in this fleet; the
-    # metric is only scraped when cg.service.monitoring is enabled.
+    # its absence, and whether that could be read at all, for
+    # DigitalGardenSyncHealthUnknown. Runs as root like every other exporter in
+    # this fleet; the metrics are only scraped when cg.service.monitoring is
+    # enabled.
     systemd.services.digital-garden-sync-health = lib.mkIf (cfg.source == "obsidian-sync") {
       description = "Export Obsidian Sync health for Prometheus";
       serviceConfig = {

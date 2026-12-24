@@ -10,9 +10,11 @@
 # (as opposed to a guess like "the vault mtime is old"), and exporting it lets
 # Prometheus alert on its absence.
 #
-# Fail-open: when there is no "Fully synced" line yet (sync not set up, or a
-# future obsidian-headless moved the message), nothing is emitted, so the alert
-# cannot fire on a guess. The reason is written to the journal instead.
+# When no "Fully synced" line can be read (sync not set up, the log directory
+# moved, or a future obsidian-headless reworded the message), no timestamp is
+# emitted, so DigitalGardenSyncStale cannot fire on a guess. That leaves it no
+# series to evaluate, so digital_garden_sync_health says whether a timestamp was
+# read, and DigitalGardenSyncHealthUnknown alerts when it was not.
 {
   pkgs,
   lib,
@@ -56,19 +58,22 @@ pkgs.writeShellApplication {
           done
         fi
 
+        cat > "$METRICS_FILE.tmp" <<EOF
+    # HELP digital_garden_sync_health Whether a completed Obsidian Sync cycle could be read from the sync log (1 = yes, 0 = no)
+    # TYPE digital_garden_sync_health gauge
+    digital_garden_sync_health{host="$HOST"} $found
+    EOF
+
         if [ "$found" -eq 1 ]; then
-          cat > "$METRICS_FILE.tmp" <<EOF
+          cat >> "$METRICS_FILE.tmp" <<EOF
     # HELP digital_garden_sync_last_ok_timestamp_seconds Unix timestamp of the last completed Obsidian Sync cycle
     # TYPE digital_garden_sync_last_ok_timestamp_seconds gauge
     digital_garden_sync_last_ok_timestamp_seconds{host="$HOST"} $latest
     EOF
-          mv "$METRICS_FILE.tmp" "$METRICS_FILE"
         else
-          # Fail open: no data yet, or the log format moved under us. Emit nothing
-          # so the alert cannot fire on a guess; the journal carries the reason for
-          # whoever looks.
           echo "digital-garden-sync-health: no 'Fully synced' timestamp found under $SYNC_LOG_DIR" >&2
-          rm -f "$METRICS_FILE"
         fi
+
+        mv "$METRICS_FILE.tmp" "$METRICS_FILE"
   '';
 }

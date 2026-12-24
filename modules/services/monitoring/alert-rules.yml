@@ -245,6 +245,20 @@ groups:
           summary: "Obsidian Sync has not completed a cycle on {{ $labels.host }}"
           description: "digital-garden-sync has not logged a completed sync in over 6 hours; the garden is serving its last good build. Check: journalctl -u digital-garden-sync"
 
+      # DigitalGardenSyncStale has no series to evaluate when the exporter
+      # cannot read a timestamp from the log, so that case needs its own alert.
+      # The exporter runs every 15 minutes: `for: 30m` means one bad run cannot
+      # fire this.
+      - alert: DigitalGardenSyncHealthUnknown
+        expr: digital_garden_sync_health == 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/digital-garden#digitalgardensynchealthunknown"
+          summary: "Obsidian Sync health cannot be read on {{ $labels.host }}"
+          description: "digital-garden-sync-health has found no completed sync in the obsidian-headless log for 30+ minutes, so DigitalGardenSyncStale cannot fire. The log may have moved or changed format, or sync may never have completed. Check: journalctl -u digital-garden-sync-health"
+
   - name: infrastructure
     rules:
       # Auto-upgrade failures
