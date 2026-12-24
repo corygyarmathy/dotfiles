@@ -9,8 +9,8 @@ status_indicators = "dots"
 show_agent_labels_on_pane_borders = false
 agent_panel_sort = "spaces"
 
-# The only desktop popup for an agent; OpenCode's own are off in
-# ../opencode/cli.json.
+# The only desktop popup for an agent in Herdr; OpenCode's own are off in here
+# (modules/home/development/opencode.nix).
 [ui.toast]
 delivery = "terminal"
 # Only for an agent that is still finished or blocked by then. One that ended its

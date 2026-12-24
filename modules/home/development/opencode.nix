@@ -31,6 +31,22 @@ let
       subagent_done = "${silence}";
     };
   };
+
+  # Inside Herdr, Herdr raises the popups (configs/herdr/config.toml), so
+  # OpenCode's own are only for a session outside it. A wrapper rather than a
+  # shell alias, because Herdr also starts OpenCode itself.
+  opencode = pkgs.symlinkJoin {
+    name = "opencode-herdr-aware";
+    paths = [ pkgs.opencode ];
+    nativeBuildInputs = [ pkgs.makeWrapper ];
+    postBuild = ''
+      wrapProgram $out/bin/opencode --run ${lib.escapeShellArg ''
+        if [ "''${HERDR_ENV:-}" = 1 ] && [ -z "''${OPENCODE_CLI_CONFIG_CONTENT:-}" ]; then
+          export OPENCODE_CLI_CONFIG_CONTENT='{"attention":{"notifications":false}}'
+        fi
+      ''}
+    '';
+  };
 in
 {
   options.cg.home.opencode.enable = lib.mkEnableOption "OpenCode AI coding agent";
@@ -83,7 +99,7 @@ in
     home.sessionVariables.OPENCODE_DISABLE_LSP_DOWNLOAD = "true";
 
     home.packages = [
-      pkgs.opencode
+      opencode
       # The formatter command in opencode.jsonc.
       (pkgs.project-fmt or (pkgs.callPackage ../../../packages/project-fmt { }))
     ];
