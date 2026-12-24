@@ -15,13 +15,13 @@
 
 buildNpmPackage rec {
   pname = "everything-presence-zone-configurator";
-  version = "2.2.9";
+  version = "2.2.10";
 
   src = fetchFromGitHub {
     owner = "EverythingSmartHome";
     repo = "everything-presence-addons";
     tag = "v${version}";
-    hash = "sha256-5xod5rJHNA7FJBV1GACYTMefoL2vcsCkF5A+LD5XKAo=";
+    hash = "sha256-wsNxltrwrQ7IabxtEqdBVydXFWmIpFRXf5bUT7DDKJw=";
   };
 
   sourceRoot = "${src.name}/everything-presence-mmwave-configurator";
