@@ -143,6 +143,11 @@
   # Just enabling the option configures sensible defaults
   # Active profile available on DBus power profile interface
   services.tlp.enable = true;
+  # The power-profiles-daemon interface, which lets the desktop read and change
+  # the profile without root.
+  services.tlp.pd.enable = true;
+  # The battery, for the Quickshell bar. Waybar reads it from the kernel itself.
+  services.upower.enable = true;
 
   # Thunderbolt support
   services.hardware.bolt.enable = true;

@@ -12,7 +12,8 @@ ever stops parsing, the failure is a sheet that does not open, not a system
 failure. The build also runs this over the checked-in binds.lua (see
 hyprland.nix) so the sheet cannot silently stop opening at runtime.
 
-Usage: keybind-sheet.py [binds.lua]   (defaults to ~/.config/hypr/binds.lua)
+Usage: keybind-sheet.py [file...]   (defaults to binds.lua and shell-binds.lua
+in ~/.config/hypr)
 Prints the sheet - section headers and one entry per line - for rofi-menu.
 """
 
@@ -132,9 +133,12 @@ def parse(path):
 
 
 def main(argv):
-    path = argv[1] if len(argv) > 1 else os.path.expanduser("~/.config/hypr/binds.lua")
+    hypr = os.path.expanduser("~/.config/hypr")
+    paths = argv[1:] or [
+        os.path.join(hypr, name) for name in ("binds.lua", "shell-binds.lua")
+    ]
     try:
-        rows = list(parse(path))
+        rows = [row for path in paths for row in parse(path)]
     except OSError as exc:
         print("keybind-sheet: %s" % exc, file=sys.stderr)
         return 1

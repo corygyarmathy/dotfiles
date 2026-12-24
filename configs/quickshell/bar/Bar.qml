@@ -1,5 +1,8 @@
 import QtQuick
 import Quickshell
+import Quickshell.Wayland
+import qs.panels
+import qs.services
 import qs.theme
 
 PanelWindow {
@@ -31,11 +34,23 @@ PanelWindow {
 
   Tray {
     // What is left once the groups that are never dropped have their space.
-    availableHeight: clock.y - (navigation.y + navigation.height) - 2 * Theme.spaceLoose
+    availableHeight: status.y - (navigation.y + navigation.height) - 2 * Theme.spaceLoose
+
+    anchors {
+      bottom: status.top
+      bottomMargin: Theme.spaceLoose
+      horizontalCenter: parent.horizontalCenter
+    }
+  }
+
+  Status {
+    id: status
+
+    output: bar.screen?.name ?? ""
 
     anchors {
       bottom: clock.top
-      bottomMargin: Theme.spaceLoose
+      bottomMargin: Theme.space
       horizontalCenter: parent.horizontalCenter
     }
   }
@@ -48,5 +63,29 @@ PanelWindow {
       bottomMargin: Theme.space
       horizontalCenter: parent.horizontalCenter
     }
+  }
+
+  IdleInhibitor {
+    window: bar
+    enabled: Modes.stayAwake
+  }
+
+  LazyLoader {
+    active: Panels.name === "quicksettings" && Panels.output === bar.screen?.name
+
+    QuickSettings {
+      host: bar
+      icon: status.iconFor(Panels.anchor)
+    }
+  }
+
+  // When the shell starts and when a monitor is plugged in, so that the sliders
+  // are ready before quick settings is opened.
+  Component.onCompleted: Brightness.refresh()
+
+  // Or the panel would come back with the monitor.
+  Component.onDestruction: {
+    if (Panels.output === bar.modelData?.name)
+      Panels.close();
   }
 }

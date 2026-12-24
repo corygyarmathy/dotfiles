@@ -40,11 +40,19 @@ let
   # package's own command - runs the identical parser over the checked-in
   # file so a binds.lua the sheet stops understanding fails the build instead
   # of silently losing its documentation.
-  checkedBinds = pkgs.runCommand "hypr-binds.lua" { nativeBuildInputs = [ pkgs.python3 ]; } ''
-    python3 ${./binds-commands.py} ${configs}/binds.lua ${lib.escapeShellArg searchPath}
-    ${keybind-sheet}/bin/keybind-sheet-parse ${configs}/binds.lua > /dev/null
-    cp ${configs}/binds.lua $out
-  '';
+  checkBinds =
+    source:
+    pkgs.runCommand "hypr-binds.lua" { nativeBuildInputs = [ pkgs.python3 ]; } ''
+      python3 ${./binds-commands.py} ${source} ${lib.escapeShellArg searchPath}
+      ${keybind-sheet}/bin/keybind-sheet-parse ${source} > /dev/null
+      cp ${source} $out
+    '';
+
+  shellBinds =
+    if config.cg.home.desktop.shell == "quickshell" then
+      "shell-binds-quickshell.lua"
+    else
+      "shell-binds.lua";
 
   checkedSettings = pkgs.runCommand "hypr-settings.lua" { } ''
     ${geometryScale}/bin/geometry-scale ${configs}/settings.lua
@@ -64,7 +72,8 @@ in
       "hypr/settings.lua".source = checkedSettings;
       "hypr/animations.lua".source = ../../../configs/hypr/animations.lua;
       "hypr/rules.lua".source = ../../../configs/hypr/rules.lua;
-      "hypr/binds.lua".source = checkedBinds;
+      "hypr/binds.lua".source = checkBinds "${configs}/binds.lua";
+      "hypr/shell-binds.lua".source = checkBinds "${configs}/${shellBinds}";
       "hypr/autostart.lua".source = ../../../configs/hypr/autostart.lua;
     };
 

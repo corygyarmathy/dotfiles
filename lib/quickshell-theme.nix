@@ -49,7 +49,13 @@ in
       textDetail = geometry.text.detail;
       textBody = geometry.text.body;
     }
-    ++ [ (property "string" "mono" fonts.monospace) ]
+    ++ lib.mapAttrsToList (property "string") {
+      mono = fonts.monospace;
+      sans = fonts.sansSerif;
+      # Icons as wide as they are drawn. The plain variant claims one text
+      # column for each, which puts wider icons off centre.
+      icons = "${fonts.monospace} Propo";
+    }
   )}
   }
 ''
