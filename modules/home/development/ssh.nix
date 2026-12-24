@@ -24,7 +24,6 @@ in
       settings = {
         "gitlab.com github.com" = {
           User = "git";
-          ForwardAgent = true;
           IdentitiesOnly = true;
           IdentityFile = [ "~/.ssh/id_github" ];
         };
