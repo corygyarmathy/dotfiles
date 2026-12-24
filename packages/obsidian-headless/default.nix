@@ -36,7 +36,7 @@ buildNpmPackage rec {
 
   # Regenerate whenever version changes (the lockfile is ours, not upstream's):
   #   nix run nixpkgs#prefetch-npm-deps -- packages/obsidian-headless/package-lock.json
-  npmDepsHash = "sha256-Pcy6hxgc9MyTe/a7bE4pMtXjG9hx4HNwZgbfIzTtVRQ=";
+  npmDepsHash = "sha256-0rDIwJWFQGhmU/16POKWcQesBj4gVjacRVIKTzoawRg=";
 
   nodejs = nodejs_22; # package requires node >= 22
 
