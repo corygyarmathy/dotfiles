@@ -76,7 +76,7 @@
       },
       "targets": [
         {
-          "expr": "sum(ALERTS{alertstate=\"firing\"}) or vector(0)",
+          "expr": "sum(ALERTS{alertstate=\"firing\",alertname!=\"Watchdog\"}) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A"
         }
@@ -713,7 +713,7 @@
       },
       "targets": [
         {
-          "expr": "ALERTS{alertstate=\"firing\"}",
+          "expr": "ALERTS{alertstate=\"firing\",alertname!=\"Watchdog\"}",
           "format": "table",
           "instant": true,
           "legendFormat": "__auto",
