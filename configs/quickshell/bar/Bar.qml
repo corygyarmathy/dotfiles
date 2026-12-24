@@ -32,12 +32,36 @@ PanelWindow {
     }
   }
 
+  Project {
+    id: project
+
+    output: bar.screen?.name ?? ""
+
+    anchors {
+      top: navigation.bottom
+      topMargin: visible ? Theme.spaceHalf : 0
+      horizontalCenter: parent.horizontalCenter
+    }
+  }
+
+  Attention {
+    id: attention
+
+    output: bar.screen?.name ?? ""
+
+    anchors {
+      top: project.bottom
+      topMargin: height > 0 ? Theme.spaceLoose : 0
+      horizontalCenter: parent.horizontalCenter
+    }
+  }
+
   Tray {
     id: tray
 
     // What is left once the groups that are never dropped have their space.
     // The modifiers always count, or holding one could fold it.
-    availableHeight: status.y - (navigation.y + navigation.height) - modifiers.height - active.height - 4 * Theme.spaceLoose
+    availableHeight: status.y - (attention.y + attention.height) - modifiers.height - active.height - 4 * Theme.spaceLoose
 
     anchors {
       bottom: status.top
@@ -156,6 +180,16 @@ PanelWindow {
     CalendarPanel {
       host: bar
       icon: clock
+    }
+  }
+
+  PanelLoader {
+    panel: "system"
+
+    SystemPanel {
+      host: bar
+      // The group and not the icon, which goes away with what it reported.
+      icon: Panels.origin ? attention : status.iconFor("system")
     }
   }
 

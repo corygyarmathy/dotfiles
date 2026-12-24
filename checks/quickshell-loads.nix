@@ -77,7 +77,7 @@ pkgs.runCommand "check-quickshell-loads"
         --urgency=critical summary "<b>body</b>" >notify.log 2>&1 &
       sleep 1
       qs ipc --path "$1" call keys mute >>qs.log 2>&1 || return 1
-      for panel in network bluetooth audio battery display calendar; do
+      for panel in network bluetooth audio battery display calendar system; do
         qs ipc --path "$1" call panels toggle $panel >>qs.log 2>&1 || return 1
         sleep 1
       done

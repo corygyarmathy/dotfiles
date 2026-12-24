@@ -48,6 +48,7 @@ in
     home.packages = [
       blueman-manager
       held-modifiers
+      pkgs.btop # opened from the system panel
       pkgs.libnotify # notify-send
     ];
 

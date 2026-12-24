@@ -42,7 +42,6 @@
     power-menu.enable = true;
     clipboard.enable = true;
     keybind-sheet.enable = true;
-    failed-units.enable = true;
     screenshot.enable = true;
 
     obsidian-sync.enable = true;
