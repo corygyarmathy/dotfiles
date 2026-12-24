@@ -31,7 +31,7 @@ Column {
 
   BarIcon {
     visible: Capture.screen.length > 0
-    icon: "\u{F0483}" // monitor-share
+    icon: "\u{F1483}" // monitor-share
     tone: Theme.warning
     tip: `Screen shared with ${Capture.screen.join(", ")}`
     hint: "Stop it from that application"
