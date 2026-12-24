@@ -7,6 +7,7 @@
 }:
 let
   cfg = config.cg.home.herdr;
+  workspaceTitlePlugin = pkgs.callPackage ../../../packages/herdr-opencode-workspace-title { };
 in
 {
   options.cg.home.herdr.enable = lib.mkEnableOption "Herdr terminal workspace manager";
@@ -18,6 +19,12 @@ in
       source = ../../../configs/herdr/config.toml;
       force = true;
     };
+
+    # Herdr owns ~/.config/herdr/plugins.json; link the local plugin through
+    # its CLI on every activation (the link is an upsert of the manifest path).
+    home.activation.herdrWorkspaceTitlePlugin = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      $DRY_RUN_CMD ${pkgs.herdr}/bin/herdr plugin link ${workspaceTitlePlugin} --enabled >/dev/null
+    '';
 
     home.packages = [ pkgs.herdr ];
   };
