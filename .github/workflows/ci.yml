@@ -244,7 +244,7 @@ jobs:
         env:
           CHECK: ${{ matrix.check }}
         run: |
-          nix build --print-build-logs --no-link \
+          .github/workflows/nix-build.sh --print-build-logs --no-link \
             ".#checks.x86_64-linux.$CHECK"
 
   build:
@@ -288,7 +288,7 @@ jobs:
       - name: Build ${{ matrix.host }}
         run: |
           set -euo pipefail
-          nix build --print-build-logs --no-link --print-out-paths \
+          .github/workflows/nix-build.sh --print-build-logs --no-link --print-out-paths \
             ".#nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel" \
             | tee "$RUNNER_TEMP/toplevel"
 

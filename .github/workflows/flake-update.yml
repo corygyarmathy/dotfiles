@@ -161,7 +161,7 @@ jobs:
       - name: Build ${{ matrix.host }} at the current lock
         run: |
           set -euo pipefail
-          nix build --no-link --print-out-paths --print-build-logs \
+          .github/workflows/nix-build.sh --no-link --print-out-paths --print-build-logs \
             ".#nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel" \
             > before.path
 
@@ -175,7 +175,7 @@ jobs:
           # flake.lock - and any hash the update job refreshed against it - is
           # tracked, so overwriting it in place is enough for Nix to evaluate
           # against it - the tree is simply dirty.
-          nix build --no-link --print-out-paths --print-build-logs \
+          .github/workflows/nix-build.sh --no-link --print-out-paths --print-build-logs \
             ".#nixosConfigurations.${{ matrix.host }}.config.system.build.toplevel" \
             > after.path
 
