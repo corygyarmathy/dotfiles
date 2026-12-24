@@ -7,7 +7,22 @@ auto_switch = false
 [ui]
 status_indicators = "dots"
 show_agent_labels_on_pane_borders = false
+# The sidebar is the navigation surface; tabs only add numbered clutter here.
+hide_tab_bar_when_single_tab = true
 agent_panel_sort = "spaces"
+# The workspace list is the navigation surface; keep it compact so long session
+# titles still fit without spending much horizontal space.
+sidebar_width = 24
+
+# One line per space: state, session title. Branch and git details moved out of
+# the default two-line row so the sidebar reads as a single task list.
+[ui.sidebar.spaces]
+rows = [["state_icon", "workspace"]]
+
+# The workspace row already carries the session title once the title plugin has
+# renamed it, so the agent row stays a single line: state, workspace, agent.
+[ui.sidebar.agents]
+rows = [["state_icon", "workspace", "agent"]]
 
 # The only desktop popup for an agent in Herdr; OpenCode's own are off in here
 # (modules/home/development/opencode.nix).
@@ -19,3 +34,23 @@ delay_seconds = 60
 
 [ui.sound]
 enabled = false
+
+# Tabs are still the layout container, but not part of the workflow: no new
+# tabs by shortcut and no tab navigation. Workspaces plus splits carry layout.
+[keys]
+new_tab = ""
+rename_tab = ""
+previous_tab = ""
+next_tab = ""
+switch_tab = ""
+move_tab_previous = ""
+move_tab_next = ""
+close_tab = ""
+
+# Transient TUI tools open over the current pane instead of becoming a tab.
+[[keys.command]]
+key = "prefix+alt+g"
+type = "popup"
+command = "lazygit"
+width = "80%"
+height = "80%"

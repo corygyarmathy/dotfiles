@@ -42,7 +42,10 @@ let
     postBuild = ''
       wrapProgram $out/bin/opencode --run ${lib.escapeShellArg ''
         if [ "''${HERDR_ENV:-}" = 1 ] && [ -z "''${OPENCODE_CLI_CONFIG_CONTENT:-}" ]; then
-          export OPENCODE_CLI_CONFIG_CONTENT='{"attention":{"notifications":false}}'
+          # Herdr already shows the workspace title and agent state, so OpenCode's
+          # 42-column session sidebar is duplicate chrome inside it. Hide it by
+          # default; its toggle (leader+b) still opens it on demand.
+          export OPENCODE_CLI_CONFIG_CONTENT='{"attention":{"notifications":false},"session":{"sidebar":"hide"}}'
         fi
       ''}
     '';
@@ -75,6 +78,8 @@ in
     # OpenCode loads whatever is in plugins/ by itself.
     xdg.configFile."opencode/plugins/hold-finished-pushes.js".source =
       ../../../configs/opencode/plugins/hold-finished-pushes.js;
+    xdg.configFile."opencode/plugins/herdr-workspace-title.js".source =
+      ../../../configs/opencode/plugins/herdr-workspace-title.js;
 
     # Herdr's managed OpenCode integration assets, sourced from the pinned
     # herdr package rather than installed by a local `herdr integration`

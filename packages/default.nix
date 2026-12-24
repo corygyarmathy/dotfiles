@@ -59,6 +59,9 @@ pkgs: {
   # Format one file with its own project's formatter, for editors and harnesses
   project-fmt = pkgs.callPackage ./project-fmt { };
 
+  # Herdr plugin: keep single-agent workspace names in sync with OpenCode titles
+  herdr-opencode-workspace-title = pkgs.callPackage ./herdr-opencode-workspace-title { };
+
   # Project launcher / picker
   project-launcher = pkgs.callPackage ./project-launcher { };
 
