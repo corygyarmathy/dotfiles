@@ -155,6 +155,12 @@
   # Thunderbolt support
   services.hardware.bolt.enable = true;
 
+  # logind calls the laptop docked only while an external display is up, so
+  # replugging the dock with the lid shut suspended it again seconds later. On
+  # AC, leave suspending to hypridle's timeout. On battery the lid still
+  # suspends.
+  services.logind.settings.Login.HandleLidSwitchExternalPower = "ignore";
+
   # Touchpad (handled by nixos-hardware common-pc-laptop but we ensure it's enabled)
   services.libinput.enable = true;
 
