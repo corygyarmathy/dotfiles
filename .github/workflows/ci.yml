@@ -60,6 +60,8 @@ jobs:
   # well inside the host builds and never sits on the critical path.
   lint:
     name: lint
+    needs: plan
+    if: needs.plan.outputs.tested != 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,6 +147,11 @@ jobs:
           fi
           echo "::notice::$(wc -l < /tmp/flake-checks) checks, all present in checks/matrix.json"
 
+  # Decides what this run has to do: which checks there are, and whether a push
+  # to master can skip them and `lint` because its pull request already ran both
+  # on the same files. The host builds are never skipped - see the note at the
+  # top of this file.
+  #
   # Reads the `checks` matrix out of checks/matrix.json, which lives outside
   # .github/workflows/ so that adding a check does not edit a workflow (see
   # "Changing the pipeline" in ./README.md).
@@ -156,15 +163,22 @@ jobs:
   #
   # Only the file is checked out and nix is never installed, so this costs
   # seconds ahead of the shards rather than the evaluation discovery would.
-  check-names:
-    name: check names
+  plan:
+    name: plan
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      checks: read
+      pull-requests: read
     outputs:
       checks: ${{ steps.read.outputs.checks }}
+      tested: ${{ steps.tested.outputs.tested }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: checks/matrix.json
+          sparse-checkout: |
+            checks/matrix.json
+            .github/workflows/already-tested.sh
           sparse-checkout-cone-mode: false
 
       - name: Read and validate checks/matrix.json
@@ -178,6 +192,17 @@ jobs:
             exit 1
           }
           echo "checks=$(jq -c . checks/matrix.json)" >>"$GITHUB_OUTPUT"
+
+      - name: Look for a passing run on the same files
+        id: tested
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tested="$(.github/workflows/already-tested.sh "$GITHUB_SHA")"
+          echo "tested=$tested" >>"$GITHUB_OUTPUT"
+          echo "::notice::already tested on its pull request: $tested"
 
   # One runner per check, rather than one runner running `nix flake check`.
   #
@@ -193,14 +218,15 @@ jobs:
   # wall clock is the thing with a budget.
   checks:
     name: check ${{ matrix.check }}
-    needs: check-names
+    needs: plan
+    if: needs.plan.outputs.tested != 'true'
     runs-on: ubuntu-latest
     strategy:
       # Same reasoning as the host matrix: knowing that three checks fail is
       # more useful than knowing that one does.
       fail-fast: false
       matrix:
-        check: ${{ fromJSON(needs.check-names.outputs.checks) }}
+        check: ${{ fromJSON(needs.plan.outputs.checks) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -217,10 +243,8 @@ jobs:
           # replaces the whole list - `extra-substituters` set system-wide
           # included - so caches named there were silently never used.
           extraPullNames: hyprland
-          # Substitute only. This job does build things - the behaviour test
-          # VMs in ./checks - but nothing a host will ever need, and the test
-          # runners themselves have to execute on every commit regardless of
-          # whether their closure was cached.
+          # Only the result is pushed, below. The rest of what this job builds is
+          # test VMs, which nothing else needs.
           skipPush: true
 
       # The behaviour tests boot real VMs. With KVM that is around a minute
@@ -240,12 +264,24 @@ jobs:
 
       # Through `env:`, never interpolated into the script: the name comes from
       # a file a pull request can edit.
+      #
+      # A check whose inputs have not changed since it last passed is downloaded
+      # rather than run: its result is a store path named after those inputs.
       - name: Run ${{ matrix.check }}
         env:
           CHECK: ${{ matrix.check }}
         run: |
-          .github/workflows/nix-build.sh --print-build-logs --no-link \
-            ".#checks.x86_64-linux.$CHECK"
+          set -euo pipefail
+          .github/workflows/nix-build.sh --print-build-logs --no-link --print-out-paths \
+            ".#checks.x86_64-linux.$CHECK" \
+            | tee "$RUNNER_TEMP/result"
+
+      # Non-fatal, as for the hosts: without it the check just runs again.
+      - name: Push the result to Cachix
+        continue-on-error: true
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: cachix push corygyarmathy-dotfiles < "$RUNNER_TEMP/result"
 
   build:
     name: build ${{ matrix.host }}
@@ -307,7 +343,7 @@ jobs:
   gate:
     name: nixos ci
     runs-on: ubuntu-latest
-    needs: [lint, check-names, checks, build]
+    needs: [lint, plan, checks, build]
     # `always()` so the gate reports a real failure when a dependency fails.
     # Without it the job is *skipped*, and a skipped required check does not
     # block a merge - the gate would silently stop gating.
@@ -315,19 +351,26 @@ jobs:
     steps:
       # A matrix dependency reports one aggregate result, so `checks` and
       # `build` here each stand for every shard: any shard failing makes the
-      # whole `needs` entry fail. `checks` is skipped, not failed, when
-      # `check-names` rejects the file, which the comparison below also
-      # catches; `check-names` is listed so the log says which happened.
+      # whole `needs` entry fail.
+      #
+      # `lint` and `checks` may be skipped only when `plan` succeeded and said
+      # so. They are also skipped when `plan` fails, which has to be red.
       - name: Verify all checks passed
+        env:
+          PLAN: ${{ needs.plan.result }}
+          TESTED: ${{ needs.plan.outputs.tested }}
+          LINT: ${{ needs.lint.result }}
+          CHECKS: ${{ needs.checks.result }}
+          BUILD: ${{ needs.build.result }}
         run: |
-          echo "lint:        ${{ needs.lint.result }}"
-          echo "check-names: ${{ needs.check-names.result }}"
-          echo "checks:      ${{ needs.checks.result }}"
-          echo "build:       ${{ needs.build.result }}"
-          [ "${{ needs.lint.result }}" = "success" ] || exit 1
-          [ "${{ needs.check-names.result }}" = "success" ] || exit 1
-          [ "${{ needs.checks.result }}" = "success" ] || exit 1
-          [ "${{ needs.build.result }}" = "success" ] || exit 1
+          echo "plan: $PLAN (already tested: ${TESTED:-false})"
+          echo "lint: $LINT, checks: $CHECKS, build: $BUILD"
+          expected=success
+          if [ "$TESTED" = true ]; then expected=skipped; fi
+          [ "$PLAN" = success ] || exit 1
+          [ "$LINT" = "$expected" ] || exit 1
+          [ "$CHECKS" = "$expected" ] || exit 1
+          [ "$BUILD" = success ] || exit 1
 
   # Fast-forward `deploy` to the commit that just passed the gate. This is the
   # only thing that moves what the fleet runs (ADR 0001).
@@ -343,7 +386,12 @@ jobs:
     name: promote to deploy
     runs-on: ubuntu-latest
     needs: [gate]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    # Without a status function here GitHub also requires every job behind the
+    # gate to have succeeded, so a push that skipped its checks would skip this
+    # too, and the fleet would quietly stop updating.
+    if: >-
+      !cancelled() && needs.gate.result == 'success'
+      && github.event_name == 'push' && github.ref == 'refs/heads/master'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

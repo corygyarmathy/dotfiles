@@ -187,11 +187,11 @@ let
         bash -e -c "$run"
       done
 
-      # The names CI's `check-names` job accepts and no others. One that is not
+      # The names CI's `plan` job accepts and no others. One that is not
       # a bare word would otherwise be split or globbed by the loop below and
       # fail as an attribute nobody named, which tells the session nothing.
       if ! jq -e 'type == "array" and length > 0 and all(.[]; type == "string" and test("\\A[a-z][a-z0-9-]*\\z"))' checks/matrix.json >/dev/null; then
-        echo "afk-agent-gate: checks/matrix.json must be a non-empty array of names matching ^[a-z][a-z0-9-]*\$, as ci.yml's check-names job requires" >&2
+        echo "afk-agent-gate: checks/matrix.json must be a non-empty array of names matching ^[a-z][a-z0-9-]*\$, as ci.yml's plan job requires" >&2
         exit 1
       fi
       checks="$(jq -r '.[]' checks/matrix.json)"
