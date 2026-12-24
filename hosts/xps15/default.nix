@@ -155,6 +155,15 @@
   # Thunderbolt support
   services.hardware.bolt.enable = true;
 
+  # Let a keyboard on the dock (CalDigit TS3 Plus) wake the laptop. Linux powers
+  # down the PCIe bridges above the dock's USB controllers during sleep, and the
+  # key press never gets through. Forbidding D3cold on the controllers makes the
+  # kernel keep every bridge above them on. The kernel already enables wake on
+  # keyboards and USB controllers.
+  services.udev.extraRules = ''
+    ACTION=="add", SUBSYSTEM=="pci", ATTR{class}=="0x0c0330", ATTR{subsystem_vendor}=="0x1ab6", ATTR{d3cold_allowed}="0"
+  '';
+
   # logind calls the laptop docked only while an external display is up, so
   # replugging the dock with the lid shut suspended it again seconds later. On
   # AC, leave suspending to hypridle's timeout. On battery the lid still
