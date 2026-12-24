@@ -43,6 +43,9 @@ AdGuard (secondary), its own Prometheus + Alertmanager pair.
 - Info: email only.
 - Each host pushes through its own `alertmanager-ntfy` bridge to the one ntfy
   server on homelab01, and sends email straight to Proton.
+- From outside, healthchecks.io pages through Pushover when either heartbeat
+  stops: `watchdog` (nothing is alerting at all) or `push-canary` (push is
+  down). See [alerting.md](alerting.md).
 - Inhibition: a host that stops answering suppresses its own child alerts;
   a downed tunnel suppresses probe failures; pool-level ZFS failures suppress
   their per-symptom alerts. If you see one of these root causes fire alone,

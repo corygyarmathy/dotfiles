@@ -90,6 +90,7 @@ in
               alertmanager = {
                 enable = true;
                 ntfy.enable = true;
+                heartbeat.enable = true;
                 email = {
                   to = "root@example.com";
                   from = "alerts@example.com";
@@ -146,6 +147,7 @@ in
         want=email route severity=info alertname=NixosRebootPending
         # ...and "push is failing" goes to email only, whatever its severity.
         want=email route severity=warning alertname=AlertPushFailing
+        want=heartbeat route severity=none alertname=Watchdog
 
         mkdir $out
       '';
@@ -464,6 +466,7 @@ in
   monitoring = testLib.mkTest ./monitoring.nix;
   night-light = testLib.mkTest ./night-light.nix;
   ntfy = testLib.mkTest ./ntfy.nix;
+  push-canary = testLib.mkTest ./push-canary.nix;
   # Not a VM: the plugin is a script, run against a stand-in for OpenCode.
   opencode-hold-pushes = import ./opencode-hold-pushes { inherit pkgs self; };
 
