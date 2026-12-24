@@ -20,8 +20,10 @@ been failing 15+ minutes - Caddy keeps serving the last good build meanwhile.
 ### Fix
 
 - Fix or temporarily unpublish (`publish: false`) the offending note; if it
-  was a legitimate content pattern, that is a renderer bug to fix in
-  `modules/services/digital-garden/`.
+  was a legitimate content pattern, that is a bug to fix in the
+  [garden repository](https://github.com/corygyarmathy/digital-garden), which
+  holds the filter and the renderer. The fix arrives with the next nightly
+  `flake-update`; run that workflow by hand if it cannot wait.
 
 ## DigitalGardenSyncStale
 
