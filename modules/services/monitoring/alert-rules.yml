@@ -278,6 +278,26 @@ groups:
           summary: "{{ $labels.instance }} rebooted unexpectedly"
           description: 'System booted {{ printf "%.0f" $value }} seconds ago (outside maintenance window)'
 
+  - name: alerting
+    rules:
+      # Push delivery keeps failing. Routed to email only (monitoring.nix).
+      #
+      # Alertmanager retries within a flush for up to group_interval (10m) and
+      # only then counts one failure, so ntfy restarting costs nothing and a
+      # broken lane steps this counter once every ten minutes. Hence two
+      # failures in a window wide enough to always hold two, and no `for`: a
+      # window as short as the cadence has gaps that would keep resetting it.
+      # 1.5 rather than 1 because increase() extrapolates past whole steps.
+      # Summed because `reason` can change while the lane stays broken.
+      - alert: AlertPushFailing
+        expr: sum by (instance) (increase(alertmanager_notifications_failed_total{job="alertmanager",integration="webhook"}[25m])) > 1.5
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/alerting#alertpushfailing"
+          summary: "Push notifications from {{ $labels.instance }} are failing"
+          description: "Alertmanager on {{ $labels.instance }} has repeatedly failed to deliver to the ntfy bridge, so alerts are reaching email only. Check the bridge (journalctl -u alertmanager-ntfy) and the ntfy server on homelab01 (systemctl status ntfy-sh)."
+
   - name: zfs
     rules:
       # ZFS pool health - fires if pool is not ONLINE. DEGRADED and FAULTED
