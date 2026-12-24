@@ -80,27 +80,77 @@
   // The overlapping built-ins stay disabled so nothing formats a file twice
   // with a different binary.
   //
-  // The extensions list is a derived copy of the union of ./treefmt.toml's
-  // includes: opencode matches an extension with exact string equality, so
-  // there is no catch-all, and a new formatter has to be added here as well
-  // as there (./treefmt.toml's header names both lists).
+  // The extensions are broad because this config applies to every project, and
+  // opencode has no catch-all. treefmt ignores a file its project has no rules
+  // for, and opencode stops at the first formatter that succeeds, so an extra
+  // extension is harmless. checks/fmt-gate.nix fails if one that
+  // treefmt.toml declares is missing.
   "formatter": {
     "treefmt": {
       "command": ["project-fmt", "$FILE"],
       "extensions": [
+        ".bash",
+        ".c",
+        ".cc",
+        ".cjs",
+        ".cpp",
         ".css",
+        ".cts",
+        ".cxx",
+        ".dart",
+        ".ex",
+        ".exs",
+        ".gleam",
         ".go",
+        ".gql",
+        ".graphql",
+        ".h",
+        ".hcl",
+        ".hpp",
+        ".hs",
+        ".htm",
         ".html",
+        ".java",
+        ".js",
         ".json",
+        ".json5",
         ".jsonc",
+        ".jsx",
+        ".kt",
+        ".kts",
+        ".less",
         ".lua",
         ".md",
+        ".mdx",
+        ".mjs",
+        ".ml",
+        ".mli",
+        ".mts",
         ".nix",
+        ".php",
+        ".proto",
         ".py",
+        ".pyi",
+        ".rb",
+        ".rs",
+        ".sass",
+        ".scala",
+        ".scss",
         ".sh",
+        ".sql",
+        ".svelte",
+        ".swift",
+        ".tf",
+        ".tfvars",
         ".toml",
+        ".ts",
+        ".tsx",
+        ".typ",
+        ".vue",
+        ".xml",
         ".yaml",
         ".yml",
+        ".zig",
       ],
     },
     "gofmt": { "disabled": true },

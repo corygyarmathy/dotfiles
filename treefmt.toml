@@ -9,10 +9,9 @@
 # prettier runs before markdownlint-cli2 on Markdown, goimports before
 # gofumpt on Go.
 #
-# Two lists mirror the formatters here, and change with them: the
-# `runtimeInputs` in flake.nix (the pinned binaries; checks/fmt-gate fails
-# when one is missing) and the `extensions` in configs/opencode/opencode.jsonc
-# (opencode matches extensions exactly, so there is no catch-all).
+# flake.nix takes the pinned binaries from the `command` fields here. A new
+# extension also needs a dirty sample in checks/fmt-gate.nix and an entry in
+# configs/opencode/opencode.jsonc; checks/fmt-gate fails without either.
 #
 # Run from the repo root. treefmt resolves its tree root from the enclosing
 # git worktree, so this also works for agent worktrees.

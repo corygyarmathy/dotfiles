@@ -25,6 +25,34 @@
   self,
 }:
 let
+  inherit (pkgs) lib;
+
+  # Every extension treefmt.toml declares, without the dot. An include of any
+  # other shape is refused, because neither the samples nor opencode's list
+  # could be held to it.
+  extensions = lib.unique (
+    map (
+      glob:
+      let
+        match = builtins.match "\\*\\.([A-Za-z0-9_+-]+)" glob;
+      in
+      if match == null then
+        throw "fmt-gate: treefmt.toml includes \"${glob}\", but only \"*.ext\" can be checked"
+      else
+        builtins.head match
+    ) (lib.concatMap (f: f.includes) (lib.attrValues (lib.importTOML ../treefmt.toml).formatter))
+  );
+
+  # One per line. Python because the file has comments and trailing commas,
+  # which neither jq nor fromJSON accepts.
+  opencodeExtensions =
+    pkgs.runCommand "opencode-extensions"
+      { nativeBuildInputs = [ (pkgs.python3.withPackages (ps: [ ps.json5 ])) ]; }
+      ''
+        python3 -c 'import json5, sys; print(*json5.load(sys.stdin)["formatter"]["treefmt"]["extensions"], sep="\n")' \
+          < ${../configs/opencode/opencode.jsonc} > "$out"
+      '';
+
   # The same wrapper `nix fmt` execs. x86_64-linux only, matching the checks
   # wiring in flake.nix.
   formatter = self.formatter.x86_64-linux;
@@ -87,11 +115,30 @@ pkgs.runCommand "check-fmt-gate" { nativeBuildInputs = [ pkgs.git ]; } ''
     printf '{\n  a = 1;b = 2;\n}\n' > dirty.nix
     printf '#  Heading\n\n\nsome  text\n\n- a\n  - b\n' > dirty.md
     printf '#!/bin/sh\nif true; then\n  echo hi\nfi\n' > dirty.sh
+    printf 'a{color:red;top:0}\n' > dirty.css
+    printf '<div><p>hi</p>\n<ul><li>a</li></ul></div>\n' > dirty.html
+    printf '{"a":1,\n"b":[1,2]}\n' > dirty.json
+    printf '{"a":1, // c\n"b":[1,2]}\n' > dirty.jsonc
+    printf 'local x=1\nif x==1 then print( x ) end\n' > dirty.lua
+    printf 'a=1\n[b]\nc   =  2\n' > dirty.toml
+    printf 'a:   1\nb:\n    - x\n' > dirty.yaml
+    printf 'a:   1\nb:\n    - x\n' > dirty.yml
     # secrets/*.yaml is excluded globally (sops payloads): the gate must ignore it.
     mkdir secrets
     printf '\tkey:  "value"\n\tlist:\n-\ta\n-\tb\n' > secrets/dirty.yaml
 
-    samples="dirty.py dirty.go dirty.nix dirty.md dirty.sh"
+    # From treefmt.toml, so a formatter cannot be added without a sample.
+    samples="${lib.concatMapStringsSep " " (ext: "dirty.${ext}") extensions}"
+    for f in $samples; do
+      [ -e "$f" ] || fail "treefmt.toml formats *.''${f##*.}, but there is no $f sample here"
+    done
+
+    # opencode only calls project-fmt for the extensions it lists.
+    for ext in ${toString extensions}; do
+      grep -qxF ".$ext" ${opencodeExtensions} \
+        || fail "treefmt.toml formats *.$ext, but configs/opencode/opencode.jsonc does not list .$ext"
+    done
+
     for f in $samples secrets/dirty.yaml; do
       mkdir -p "$orig/$(dirname "$f")"
       cp "$f" "$orig/$f"
@@ -196,9 +243,7 @@ pkgs.runCommand "check-fmt-gate" { nativeBuildInputs = [ pkgs.git ]; } ''
 
     ############################################################
     # A formatter declared without its binary must be a hard
-    # error, not a silent skip - that is what keeps the
-    # runtimeInputs list in flake.nix honest against
-    # treefmt.toml.
+    # error, not a silent skip.
     ############################################################
   repo2="$buildroot/repo2"
   mkdir "$repo2"

@@ -456,29 +456,19 @@
       # Every binary comes from this flake's own nixpkgs rather than whatever
       # happens to be on a PATH, so the versions deciding the gate are the
       # versions in flake.lock - otherwise a contributor's newer formatter
-      # reformats files CI then rejects, and the two never agree. The list
-      # must cover every command treefmt.toml declares: a declared formatter
-      # without its binary is a hard error on every run, which
-      # checks/fmt-gate notices.
+      # reformats files CI then rejects, and the two never agree.
       formatter = forAllSystems (
         system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          # Commands whose package has another name.
+          packageNames.goimports = "gotools";
+          packageFor = command: pkgs.${packageNames.${command} or command};
+          formatters = builtins.attrValues (fromTOML (builtins.readFile ./treefmt.toml)).formatter;
         in
         pkgs.writeShellApplication {
           name = "formatter";
-          runtimeInputs = with pkgs; [
-            black
-            gofumpt
-            gotools # goimports
-            markdownlint-cli2
-            nixfmt
-            prettier
-            shfmt
-            stylua
-            taplo
-            treefmt
-          ];
+          runtimeInputs = [ pkgs.treefmt ] ++ map (f: packageFor f.command) formatters;
           text = ''
             exec treefmt "$@"
           '';
