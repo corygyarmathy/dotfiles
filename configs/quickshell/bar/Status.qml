@@ -3,7 +3,7 @@ import qs.services
 import qs.theme
 import qs.widgets
 
-// The system group: always there, each icon opening its part of quick settings.
+// The system group: always there, each icon opening the panel for its subject.
 Column {
   id: root
 
@@ -11,45 +11,56 @@ Column {
 
   spacing: Theme.spaceHalf
 
-  function iconFor(section: string): Item {
+  function iconFor(panel: string): Item {
     return {
-      wifi: network,
+      controls: controls,
+      network: network,
       bluetooth: bluetooth,
-      power: battery.visible ? battery : audio
-    }[section] ?? audio;
+      // Without a battery there is no icon, but the keybind still works.
+      battery: battery.visible ? battery : audio
+    }[panel] ?? audio;
   }
 
-  component SectionIcon: BarIcon {
-    required property string section
+  component PanelIcon: BarIcon {
+    required property string panel
 
-    open: Panels.name === "quicksettings" && Panels.output === root.output && Panels.anchor === section
-    onClicked: Panels.toggle("quicksettings", section, root.output, false)
+    open: Panels.name === panel && Panels.output === root.output
+    onClicked: Panels.toggle(panel, root.output, false)
   }
 
-  SectionIcon {
+  PanelIcon {
+    id: controls
+
+    panel: "controls"
+    icon: "\u{F062E}" // tune
+    tip: "Controls"
+    hint: "Brightness and modes, Super+Shift+S"
+  }
+
+  PanelIcon {
     id: network
 
-    section: "wifi"
+    panel: "network"
     icon: Net.icon
     tone: Net.wired || Net.network ? Theme.fgSecondary : Theme.fgMuted
     tip: Net.wired ? "Wired" : Net.network ? `${Net.network.name}, ${Net.percent(Net.network.signalStrength)}%` : `Wi-Fi: ${Net.wifiSummary}`
     hint: "Super+Shift+W"
   }
 
-  SectionIcon {
+  PanelIcon {
     id: bluetooth
 
-    section: "bluetooth"
+    panel: "bluetooth"
     icon: Blue.icon
     tone: Blue.on ? Theme.fgSecondary : Theme.fgMuted
     tip: `Bluetooth: ${Blue.summary}`
     hint: "Super+Shift+B"
   }
 
-  SectionIcon {
+  PanelIcon {
     id: audio
 
-    section: "audio"
+    panel: "audio"
     icon: Audio.icon
     tone: Audio.muted ? Theme.fgMuted : Theme.fgSecondary
     tip: `${Audio.label(Audio.sink)}, ${Audio.muted ? "muted" : `${Audio.volume}%`}`
@@ -57,15 +68,15 @@ Column {
     onScrolled: up => Audio.setVolume(Audio.volume + (up ? 5 : -5))
   }
 
-  SectionIcon {
+  PanelIcon {
     id: battery
 
     visible: Power.hasBattery
-    section: "power"
+    panel: "battery"
     icon: Power.batteryIcon
     number: Power.percent
     tone: Power.charging || Power.full ? Theme.fgSecondary : Power.percent < 15 ? Theme.dangerBright : Power.percent < 30 ? Theme.warning : Theme.fgSecondary
-    tip: `Battery ${Power.percent}%`
-    hint: Power.batteryState
+    tip: `Battery ${Power.percent}%, ${Power.batteryState}`
+    hint: "Super+Shift+E"
   }
 }

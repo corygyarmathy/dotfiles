@@ -13,7 +13,9 @@ PanelWindow {
 
   required property var host
   required property Item icon
-  required property real contentWidth
+  // The name that opens this panel.
+  required property string panel
+  property real contentWidth: Theme.space * 44
   default property alias content: column.data
 
   readonly property real edge: 2 * Theme.spaceLoose
@@ -48,7 +50,11 @@ PanelWindow {
   HyprlandFocusGrab {
     active: true
     windows: [root, root.host]
-    onCleared: Panels.close()
+    // Opening another panel also ends this one's, and must not close that one.
+    onCleared: {
+      if (Panels.name === root.panel)
+        Panels.close();
+    }
   }
 
   Rectangle {

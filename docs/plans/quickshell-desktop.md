@@ -38,7 +38,7 @@ Vertical, 40px, on the left edge of every output. Groups are separated by gaps. 
 - _Navigation:_ the workspaces on that output as digits, then the active project.
 - _Attention, empty when all is well:_ failed units, a pending upgrade, and CPU, memory, disk or temperature only past a threshold, with the number.
 - _State, only while true:_ held modifiers, media, microphone or screen in use, then active modes (do not disturb, stay awake, night light, muted microphone), then the tray. Clicking a mode's icon turns it off.
-- _System:_ system, network, bluetooth, audio, battery with its percentage, clock, power. The clock is `HH` over `MM`, with the weekday and day number beneath.
+- _System:_ system, controls, network, bluetooth, audio, battery with its percentage, clock, power. The clock is `HH` over `MM`, with the weekday and day number beneath.
 
 The system icon is permanent. It is the way into the system panel, not a reading, and its appearance does not change; problems appear in the attention group. Tooltips name an icon, its state and its keybind. Telemetry numbers live only in the system panel.
 
@@ -50,14 +50,24 @@ The system icon is permanent. It is the way into the system panel, not a reading
 
 Panels are fused to the bar at the height of the icon that opened them, with the standard border on the three free sides and none on the seam. A panel grows away from the nearer screen edge. One is open at a time, and Escape or a click outside closes it.
 
-| Panel                      | Opened from                           | Keybind                                   |
-| -------------------------- | ------------------------------------- | ----------------------------------------- |
-| Quick settings             | network, bluetooth and audio icons    | `Super+Shift+W`, `B`, `A`, at the section |
-| System                     | the system icon or any attention icon | `Super+I`                                 |
-| Calendar and notifications | the clock                             | `Super+M`                                 |
-| Session                    | the power icon                        | `Super+Escape`                            |
+| Panel                      | Opened from                           | Keybind         |
+| -------------------------- | ------------------------------------- | --------------- |
+| Network                    | the network icon                      | `Super+Shift+W` |
+| Bluetooth                  | the bluetooth icon                    | `Super+Shift+B` |
+| Audio                      | the audio icon                        | `Super+Shift+A` |
+| Battery                    | the battery icon                      | `Super+Shift+E` |
+| Controls                   | the controls icon                     | `Super+Shift+S` |
+| System                     | the system icon or any attention icon | `Super+I`       |
+| Calendar and notifications | the clock                             | `Super+M`       |
+| Session                    | the power icon                        | `Super+Escape`  |
 
-**Quick settings** is a two-column grid of eight tiles: Wi-Fi, Bluetooth, output, microphone, do not disturb, stay awake, night light and power profile. A tile toggles when clicked. Wi-Fi, Bluetooth, output, microphone and power profile also have an arrow, which opens their list directly below that row. Power profile has three states, so clicking the tile opens its list too. Sliders for volume and each display's brightness follow.
+**One panel per subject.** The bar has an icon for each subject, so each icon opens only that subject, with its list already in view. A combined quick settings panel was built first and dropped: it put the list that was asked for in the middle of settings that were not.
+
+- **Network:** the Wi-Fi switch and the networks.
+- **Bluetooth:** its switch, the paired devices, and a way to pair another.
+- **Audio:** volume and outputs, then the microphone switch and inputs, then the mixer.
+- **Battery:** charge and time left, then the power profile.
+- **Controls:** what has no icon of its own, which is the brightness of each display, night light, stay awake and do not disturb.
 
 **System** shows failed units with their journal, upgrade status, and telemetry with thresholds marked. **Calendar and notifications** shows a month, the notification history and a do-not-disturb toggle. **Session** offers lock, log out, suspend, reboot and power off, without a confirmation dialog, because opening the panel was the first deliberate step.
 
@@ -97,7 +107,7 @@ A VM test starts a headless sway and runs `qs` against the deployed config. It p
 
 1. **Spikes.** Each is short and settles one detail above: native networking, hyprsunset control, lock recovery, sharing the theme between two instances, and power profiles through `services.tlp.pd`.
 2. **Skeleton:** the toggle, the theme, the bar with workspaces, clock and tray, and the gate.
-3. **Quick settings, system panel, notifications, OSD, modes and held modifiers.** These retire dunst, swayosd and the network, bluetooth and audio menus.
+3. **Settings panels, system panel, notifications, OSD, modes and held modifiers.** These retire dunst, swayosd and the network, bluetooth and audio menus.
 4. **Launcher,** which retires rofi, and the session panel.
 5. **Lock,** which makes hyprlock the fallback only.
 6. **Switch `xps15`.** After two weeks of daily use, delete the classic stack and its gates, then this file.
