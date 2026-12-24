@@ -32,7 +32,7 @@ Source {
     ...Session.actions,
     mode(Modes.doNotDisturb, "\u{F009B}", "Do not disturb", "Super+N", () => Modes.doNotDisturb = !Modes.doNotDisturb),
     mode(Modes.stayAwake, "\u{F0176}", "Stay awake", "", () => Modes.stayAwake = !Modes.stayAwake),
-    mode(Modes.night.on, "\u{F0594}", "Night light", "", () => Modes.night.toggle()),
+    mode(NightLight.on, "\u{F0594}", "Night light", "", () => NightLight.toggle()),
     mode(Audio.micMuted, "\u{F036D}", "Mute microphone", "", () => Audio.toggleMic()),
     panel("network", "\u{F05A9}", "Network", "Super+Shift+W"),
     panel("bluetooth", "\u{F00AF}", "Bluetooth", "Super+Shift+B"),

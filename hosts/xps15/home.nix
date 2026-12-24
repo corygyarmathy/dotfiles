@@ -27,7 +27,7 @@
     # Desktop Environment
     hyprland.enable = true;
     hyprlock.enable = true;
-    hyprsunset.enable = true;
+    sunsetr.enable = true;
     # Which shell draws the bar; the tools it needs follow from it.
     desktop.shell = "quickshell";
 
