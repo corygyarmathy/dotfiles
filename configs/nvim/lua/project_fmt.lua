@@ -15,8 +15,8 @@ local M = {}
 local EXIT_TIMEOUT_MS = 2000
 
 local requested = {} -- asked for by LazyVim, not started yet
-local running = {}
-local again = {} -- saved while running
+local running = {} -- buf -> { write = whether the result is saved }
+local again = {} -- asked for while running, likewise
 local applying = {}
 
 local function has_project_formatter(buf)
@@ -25,35 +25,64 @@ local function has_project_formatter(buf)
 		return false
 	end
 	-- Resolved, because ~/.config/nvim is a symlink into a project.
-	local root = vim.fs.root(vim.uv.fs_realpath(name) or name, "treefmt.toml")
-	return root ~= nil and vim.uv.fs_stat(root .. "/flake.nix") ~= nil
+	return vim.fs.root(vim.uv.fs_realpath(name) or name, function(entry, dir)
+		return entry == "treefmt.toml" and vim.uv.fs_stat(dir .. "/flake.nix") ~= nil
+	end) ~= nil
 end
 
 local function run(buf, write)
 	-- Wait for the running job rather than let conform kill it: a killed treefmt
 	-- leaves its temporary file beside the one being edited.
-	if running[buf] then
-		again[buf] = { write = write }
+	local job = running[buf]
+	if job then
+		-- The text just saved may be what that job is formatting, in which case
+		-- its result is the one to write. If not, conform drops it.
+		job.write = job.write or write
+		again[buf] = { write = write or (again[buf] or {}).write }
 		return
 	end
-	running[buf] = true
+	-- Edited since the save that asked for this: writing the result would save
+	-- edits the user has not. Their next save formats.
+	if write and vim.bo[buf].modified then
+		return
+	end
+
+	job = { write = write }
+	running[buf] = job
+	local name = vim.api.nvim_buf_get_name(buf)
+
+	local function finish()
+		running[buf] = nil
+		local next_run = again[buf]
+		again[buf] = nil
+		if next_run and vim.api.nvim_buf_is_loaded(buf) then
+			run(buf, next_run.write)
+		end
+	end
+
 	require("conform").format(
 		{ bufnr = buf, async = true, formatters = { "project_fmt" }, lsp_format = "never" },
 		function(err, did_edit)
-			running[buf] = nil
-			local valid = vim.api.nvim_buf_is_valid(buf)
-			if valid and write and did_edit and not err then
+			if job.write and not vim.api.nvim_buf_is_loaded(buf) then
+				-- Closed since the save, so there is no later save to format it.
+				vim.system(
+					{ "project-fmt", name },
+					{},
+					vim.schedule_wrap(function()
+						vim.cmd("silent! checktime")
+						finish()
+					end)
+				)
+				return
+			end
+			if job.write and did_edit and not err then
 				applying[buf] = true
 				pcall(vim.api.nvim_buf_call, buf, function()
 					vim.cmd("silent update")
 				end)
 				applying[buf] = nil
 			end
-			local next_run = again[buf]
-			again[buf] = nil
-			if valid and next_run then
-				run(buf, next_run.write)
-			end
+			finish()
 		end
 	)
 end
@@ -91,8 +120,10 @@ function M.setup()
 	vim.api.nvim_create_autocmd("BufWritePost", {
 		group = group,
 		callback = function(args)
-			if requested[args.buf] then
-				requested[args.buf] = nil
+			local wanted = requested[args.buf]
+			requested[args.buf] = nil
+			-- `:w other` writes a copy; the buffer's own file was not saved.
+			if wanted and args.match == vim.api.nvim_buf_get_name(args.buf) then
 				run(args.buf, true)
 			end
 		end,

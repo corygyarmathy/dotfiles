@@ -6,12 +6,14 @@
 {
   writeShellApplication,
   coreutils,
+  diffutils,
   util-linux,
 }:
 writeShellApplication {
   name = "project-fmt";
   runtimeInputs = [
     coreutils
+    diffutils # cmp
     util-linux # flock
   ];
   text = builtins.readFile ./project-fmt.sh;

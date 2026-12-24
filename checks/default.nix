@@ -449,6 +449,9 @@ in
   # `nix fmt` hop execs, and the file says why the clean expectations are
   # generated inside the check rather than checked in.
   fmt-gate = import ./fmt-gate.nix { inherit pkgs self; };
+
+  # When the editor formats and what it writes; fmt-gate covers the formatting.
+  nvim-project-fmt = pkgs.callPackage ./nvim-project-fmt { };
   grafana = testLib.mkTest ./grafana.nix;
   everything-presence-zone-configurator = testLib.mkTest ./everything-presence-zone-configurator.nix;
   home-assistant = testLib.mkTest ./home-assistant.nix;

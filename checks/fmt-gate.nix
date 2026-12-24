@@ -35,6 +35,7 @@ let
   projectFmt = pkgs.callPackage ../packages/project-fmt { };
   stubNix = pkgs.writeShellScriptBin "nix" ''
     echo asked >> "$NIX_STUB_LOG"
+    [ -z "''${NIX_STUB_FAIL:-}" ] || exit 1
     echo ${formatter}/bin/formatter
   '';
 in
@@ -90,7 +91,8 @@ pkgs.runCommand "check-fmt-gate" { nativeBuildInputs = [ pkgs.git ]; } ''
     mkdir secrets
     printf '\tkey:  "value"\n\tlist:\n-\ta\n-\tb\n' > secrets/dirty.yaml
 
-    for f in dirty.py dirty.go dirty.nix dirty.md dirty.sh secrets/dirty.yaml; do
+    samples="dirty.py dirty.go dirty.nix dirty.md dirty.sh"
+    for f in $samples secrets/dirty.yaml; do
       mkdir -p "$orig/$(dirname "$f")"
       cp "$f" "$orig/$f"
     done
@@ -102,7 +104,7 @@ pkgs.runCommand "check-fmt-gate" { nativeBuildInputs = [ pkgs.git ]; } ''
     assert_rc ne0 "gate on dirty tree" ${formatter}/bin/formatter --ci
 
     # Every dirty sample was changed, and the excluded file was not.
-    for f in dirty.py dirty.go dirty.nix dirty.md dirty.sh; do
+    for f in $samples; do
       cmp -s "$f" "$orig/$f" && fail "$f was not reformatted under --ci"
     done
     cmp -s secrets/dirty.yaml "$orig/secrets/dirty.yaml" \
@@ -116,17 +118,11 @@ pkgs.runCommand "check-fmt-gate" { nativeBuildInputs = [ pkgs.git ]; } ''
     # Each file type re-dirtied on its own must fail the gate on its own: the
     # per-formatter half of item 4. (The tree was proven clean one assertion
     # ago, so each failure is attributable to the file just re-dirtied.)
-    while IFS= read -r f; do
+    for f in $samples; do
       cp "$orig/$f" "$f"
       assert_rc ne0 "gate on re-dirtied $f" ${formatter}/bin/formatter --ci
       ${formatter}/bin/formatter >/dev/null 2>&1 # clean up for the next iteration
-    done <<'EOF'
-  dirty.py
-  dirty.go
-  dirty.nix
-  dirty.md
-  dirty.sh
-  EOF
+    done
 
     ############################################################
     # project-fmt must agree with the gate, in place and over
@@ -140,7 +136,7 @@ pkgs.runCommand "check-fmt-gate" { nativeBuildInputs = [ pkgs.git ]; } ''
     git add -A
     export NIX_STUB_LOG="$buildroot/nix-stub.log"
     export PATH="${stubNix}/bin:$PATH"
-    for f in dirty.py dirty.go dirty.nix dirty.md dirty.sh secrets/dirty.yaml; do
+    for f in $samples secrets/dirty.yaml; do
       cp "$orig/$f" "$f"
       ${formatter}/bin/formatter "$f" >/dev/null 2>&1
       cp "$f" "$buildroot/want"
@@ -157,6 +153,46 @@ pkgs.runCommand "check-fmt-gate" { nativeBuildInputs = [ pkgs.git ]; } ''
     echo '# changed' >> flake.nix
     ${projectFmt}/bin/project-fmt dirty.py >/dev/null 2>&1
     [ "$(wc -l < "$NIX_STUB_LOG")" = 2 ] || fail "project-fmt kept a formatter whose flake changed"
+
+    # A flake that stops evaluating leaves the last formatter in use, and is
+    # asked again next time.
+    echo '# broken' >> flake.nix
+    for want in 3 4; do
+      cp "$orig/dirty.py" dirty.py
+      NIX_STUB_FAIL=1 ${projectFmt}/bin/project-fmt dirty.py >/dev/null 2>&1 \
+        || fail "project-fmt gave up when the flake did not build"
+      cmp -s dirty.py "$orig/dirty.py" && fail "project-fmt did not format when the flake did not build"
+      [ "$(wc -l < "$NIX_STUB_LOG")" = "$want" ] || fail "project-fmt did not retry a failed build"
+    done
+
+    # A lint error nothing can fix must not discard the formatting.
+    printf '# T\n\n*  a\n\n### Skipped level\n' > lint.md
+    ${projectFmt}/bin/project-fmt --stdin lint.md < lint.md > "$buildroot/got" 2>/dev/null \
+      || fail "project-fmt --stdin discarded a partly fixed file"
+    grep -q '^- a$' "$buildroot/got" || fail "project-fmt --stdin did not format around a lint error"
+    # Nothing formatted at all is still a failure.
+    printf 'def (:\n' > broken.py
+    assert_rc ne0 "project-fmt --stdin on a syntax error" \
+      sh -c '${projectFmt}/bin/project-fmt --stdin broken.py < broken.py'
+
+    # Prettier formats package.json by its name, which --stdin cannot give it.
+    printf '{"files": ["a","b"]}\n' > package.json
+    ${projectFmt}/bin/project-fmt --stdin package.json < package.json > "$buildroot/got" 2>/dev/null
+    cmp package.json "$buildroot/got" || fail "project-fmt --stdin changed package.json"
+
+    # A nested flake without a treefmt.toml does not hide the project's.
+    mkdir nested
+    touch nested/flake.nix
+    cp "$orig/dirty.nix" nested/dirty.nix
+    asked=$(wc -l < "$NIX_STUB_LOG")
+    ${projectFmt}/bin/project-fmt nested/dirty.nix >/dev/null 2>&1
+    cmp -s nested/dirty.nix "$orig/dirty.nix" && fail "project-fmt did not format beside a nested flake"
+    [ "$(wc -l < "$NIX_STUB_LOG")" = "$asked" ] || fail "project-fmt used a nested flake's formatter"
+
+    # A caller that goes away must not leave treefmt's temporary file behind.
+    { ${projectFmt}/bin/project-fmt --stdin dirty.py < "$orig/dirty.py" 2>&1 || true; } | true
+    sleep 2
+    [ -z "$(find . -name 'treefmt-stdin-*')" ] || fail "project-fmt left a temporary file behind"
 
     ############################################################
     # A formatter declared without its binary must be a hard
