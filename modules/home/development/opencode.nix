@@ -18,6 +18,19 @@ let
     cp ${pkgs.herdr}/share/herdr/integrations/opencode/herdr-tui-session.js $out/herdr-tui-session.js
     cp ${pkgs.herdr}/share/herdr/integrations/opencode/tui.js $out/herdr-opencode/tui.js
   '';
+
+  # Finished sessions make no sound. Questions, permission requests and errors
+  # keep theirs. OpenCode can only turn off all sounds at once, so these two play
+  # silence, and it needs an absolute path, which cli.json cannot know.
+  silence = pkgs.runCommand "silence.wav" { nativeBuildInputs = [ pkgs.sox ]; } ''
+    sox --null --rate 44100 --channels 1 --bits 16 $out trim 0 0.1
+  '';
+  cliConfig = lib.recursiveUpdate (lib.importJSON ../../../configs/opencode/cli.json) {
+    attention.sounds = {
+      done = "${silence}";
+      subagent_done = "${silence}";
+    };
+  };
 in
 {
   options.cg.home.opencode.enable = lib.mkEnableOption "OpenCode AI coding agent";
@@ -39,7 +52,7 @@ in
     # integration; keeping it here means `herdr integration install opencode`
     # never has to rewrite a home-manager-managed config file.
     xdg.configFile."opencode/cli.json" = {
-      source = ../../../configs/opencode/cli.json;
+      source = (pkgs.formats.json { }).generate "opencode-cli.json" cliConfig;
       force = true;
     };
 

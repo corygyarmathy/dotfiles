@@ -1,0 +1,21 @@
+onboarding = false
+
+[theme]
+name = "terminal"
+auto_switch = false
+
+[ui]
+status_indicators = "dots"
+show_agent_labels_on_pane_borders = false
+agent_panel_sort = "spaces"
+
+# The only desktop popup for an agent; OpenCode's own are off in
+# ../opencode/cli.json.
+[ui.toast]
+delivery = "terminal"
+# Only for an agent that is still finished or blocked by then. One that ended its
+# turn to wait for a short background command is working again, and says nothing.
+delay_seconds = 60
+
+[ui.sound]
+enabled = false
