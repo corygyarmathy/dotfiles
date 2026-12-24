@@ -100,7 +100,8 @@ in
           # and until the fallback starts the session may be open.
           Restart = "on-abort";
           # Quickshell catches its own crashes, fails to start itself again
-          # because it forgets the --path, and exits with this.
+          # because it forgets the --path, and exits with this. lock.qml does
+          # too, to be started again.
           RestartForceExitStatus = 255;
           RestartSec = 0;
         };

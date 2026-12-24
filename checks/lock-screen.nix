@@ -258,6 +258,26 @@
         stays_hidden(2)
         unlock()
 
+    # What a resume does too: every keyboard goes away and comes back.
+    def switch_terminal() -> None:
+        machine.succeed("chvt 3")
+        machine.sleep(3)
+        machine.succeed("chvt 1")
+        machine.sleep(5)
+        stays_hidden(1)
+
+
+    for unit in ("quickshell-lock", "hyprlock"):
+        with subtest(f"{unit} takes the password after the keyboards were gone"):
+            if unit == "hyprlock":
+                break_lock(FALSE)
+            lock(unit)
+            switch_terminal()
+            switch_terminal()
+            wait_active(unit)
+            unlock()
+            repair_lock()
+
     with subtest("a rebuild leaves it alone"):
         lock()
         before = show("quickshell-lock", "MainPID")
