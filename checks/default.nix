@@ -460,6 +460,7 @@ in
   matrix-display = testLib.mkTest (import ./matrix-display.nix { inherit pkgs; });
   media-nfs-recovery = testLib.mkTest ./media-nfs-recovery.nix;
   monitoring = testLib.mkTest ./monitoring.nix;
+  night-light = testLib.mkTest ./night-light.nix;
   ntfy = testLib.mkTest ./ntfy.nix;
   # Not a VM: the plugin is a script, run against a stand-in for OpenCode.
   opencode-hold-pushes = import ./opencode-hold-pushes { inherit pkgs self; };

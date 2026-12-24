@@ -25,6 +25,7 @@ Singleton {
       "panel-system": () => panel("system"),
       "panel-session": () => panel("session"),
       "do-not-disturb": () => Modes.doNotDisturb = !Modes.doNotDisturb,
+      "night-light": () => NightLight.toggle(),
       "volume-up": () => Osd.changeVolume(5),
       "volume-down": () => Osd.changeVolume(-5),
       "mute": () => Osd.toggleMute(),

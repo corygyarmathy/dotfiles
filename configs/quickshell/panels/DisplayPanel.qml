@@ -5,15 +5,6 @@ import qs.widgets
 Panel {
   panel: "display"
 
-  // Nothing announces a change to this, so ask while it is being looked at.
-  Timer {
-    interval: 5000
-    running: true
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: Modes.night.refresh()
-  }
-
   Component.onCompleted: Brightness.refresh()
 
   Heading {
@@ -41,9 +32,9 @@ Panel {
     SwitchRow {
       icon: "\u{F0594}" // weather-night
       label: "Night light"
-      on: Modes.night.on
-      available: Modes.night.available
-      onClicked: Modes.night.toggle()
+      on: NightLight.on
+      available: NightLight.available
+      onClicked: NightLight.toggle()
     }
   }
 }

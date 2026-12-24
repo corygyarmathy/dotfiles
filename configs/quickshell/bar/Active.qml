@@ -38,12 +38,12 @@ Column {
   }
 
   BarIcon {
-    visible: Modes.night.on
+    visible: NightLight.on
     icon: "\u{F0594}" // weather-night
     tone: Theme.accent
     tip: "Night light is on"
     hint: "Click to turn it off"
-    onClicked: Modes.night.toggle()
+    onClicked: NightLight.toggle()
   }
 
   BarIcon {
