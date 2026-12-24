@@ -45,6 +45,17 @@
       else
         final.callPackage ./anomaly-hex.nix { };
 
+    # TEMPORARY: on resume the kernel console can take the screens with a
+    # different CRTC for each connector than Hyprland had. aquamarine 0.16.0
+    # restores them one at a time on top of that, every commit fails with
+    # EINVAL, and the lock screen is never drawn. The patch backports the
+    # upstream fix, merged after 0.16.0. No guard: a release with the fix stops
+    # the patch applying and the xps15 build fails; delete it then.
+    # https://github.com/hyprwm/aquamarine/pull/522
+    aquamarine = prev.aquamarine.overrideAttrs (old: {
+      patches = (old.patches or [ ]) ++ [ ./aquamarine-reset-outputs-after-resume.patch ];
+    });
+
     # TEMPORARY: when an MST output (DP-4 on xps15) comes up connected but
     # modeless, a blur-property refresh builds framebuffers for its 0x0 size
     # and Hyprland aborts in IFramebuffer::alloc; greetd restarts it into the
