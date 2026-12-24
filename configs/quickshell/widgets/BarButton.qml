@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import qs.services
 import qs.theme
 
 // Something on the bar that can be pressed, with a tooltip that names it, its
@@ -42,8 +43,9 @@ Rectangle {
 
     PopupWindow {
       anchor.item: root
-      anchor.edges: Edges.Right
-      anchor.gravity: Edges.Right
+      anchor.edges: OuterEdge.inward(root.QsWindow.window?.screen)
+      anchor.gravity: anchor.edges
+      anchor.margins.left: -Theme.space
       anchor.margins.right: -Theme.space
       visible: true
       implicitWidth: lines.width + 2 * Theme.space

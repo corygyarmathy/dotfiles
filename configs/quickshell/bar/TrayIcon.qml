@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
+import qs.services
 import qs.theme
 import qs.widgets
 
@@ -39,7 +40,7 @@ BarButton {
 
     menu: root.modelData.menu
     anchor.item: root
-    anchor.edges: Edges.Right
-    anchor.gravity: Edges.Right
+    anchor.edges: OuterEdge.inward(root.QsWindow.window?.screen)
+    anchor.gravity: anchor.edges
   }
 }
