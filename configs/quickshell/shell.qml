@@ -3,6 +3,7 @@
 
 import Quickshell
 import qs.bar
+import qs.notifications
 
 ShellRoot {
   Variants {
@@ -10,4 +11,6 @@ ShellRoot {
 
     Bar {}
   }
+
+  Popups {}
 }

@@ -33,6 +33,24 @@ in
       network-menu.enable = classic;
       bluetooth-menu.enable = classic;
       audio-menu.enable = classic;
+
+      dunst.enable = classic;
+      dnd.enable = classic;
     };
+
+    # With none, notifications are lost without a word. With two, whichever
+    # starts first gets them.
+    assertions = [
+      {
+        assertion =
+          lib.count lib.id [
+            config.cg.home.quickshell.enable
+            config.services.dunst.enable
+            config.services.mako.enable
+            config.services.swaync.enable
+          ] == 1;
+        message = "The desktop needs exactly one notification daemon: Quickshell, or dunst with the classic shell.";
+      }
+    ];
   };
 }

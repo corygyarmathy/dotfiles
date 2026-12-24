@@ -43,7 +43,10 @@ in
       };
     };
 
-    home.packages = [ blueman-manager ];
+    home.packages = [
+      blueman-manager
+      pkgs.libnotify # notify-send
+    ];
 
     systemd.user.services.quickshell.Unit = {
       PartOf = [ "graphical-session.target" ];

@@ -20,13 +20,21 @@ let
   host = self.nixosConfigurations.xps15.extendModules {
     modules = [ { home-manager.users.coryg.cg.home.desktop.shell = pkgs.lib.mkForce "quickshell"; } ];
   };
-  inherit (host.config.home-manager.users.coryg.programs) quickshell;
+  user = host.config.home-manager.users.coryg;
+  inherit (user.programs) quickshell;
+
+  # CI builds the host with the classic shell only, so nothing else evaluates
+  # these with this one.
+  failed = map (a: a.message) (pkgs.lib.filter (a: !a.assertion) user.assertions);
 in
+assert pkgs.lib.assertMsg (failed == [ ]) (pkgs.lib.concatStringsSep "\n" failed);
 pkgs.runCommand "check-quickshell-loads"
   {
     nativeBuildInputs = [
       quickshell.package
       pkgs.sway-unwrapped
+      pkgs.dbus
+      pkgs.libnotify
     ];
     FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.nerd-fonts.hack ]; };
     LANG = "C.UTF-8";
@@ -50,7 +58,13 @@ pkgs.runCommand "check-quickshell-loads"
     [ -S "$XDG_RUNTIME_DIR/wayland-1" ] || { cat sway.log >&2; fail "sway did not start"; }
     export WAYLAND_DISPLAY=wayland-1 QT_QPA_PLATFORM=wayland
 
+    dbus-daemon --config-file=${pkgs.dbus}/share/dbus-1/session.conf \
+      --address="unix:path=$XDG_RUNTIME_DIR/bus" --nofork >dbus.log 2>&1 &
+    dbus=$!
+    export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+
     # Panels are only created when they open, so open each of them as well.
+    # The same goes for popups, and the calendar then lists the notification.
     loads() { # loads <config dir>
       qs --no-color --path "$1" >qs.log 2>&1 &
       qs=$!
@@ -59,7 +73,10 @@ pkgs.runCommand "check-quickshell-loads"
         kill -0 $qs 2>/dev/null || return 1
         sleep 0.1
       done
-      for panel in network bluetooth audio battery display; do
+      timeout 10 notify-send --action=open=Open --hint=int:value:40 \
+        --urgency=critical summary "<b>body</b>" >notify.log 2>&1 &
+      sleep 1
+      for panel in network bluetooth audio battery display calendar; do
         qs ipc --path "$1" call panels toggle $panel >>qs.log 2>&1 || return 1
         sleep 1
       done
@@ -81,7 +98,8 @@ pkgs.runCommand "check-quickshell-loads"
     broken "a syntax error" shell.qml "property int broken: {"
     broken "a binding that throws" shell.qml "property int broken: doesNotExist"
     broken "a panel that throws" panels/DisplayPanel.qml "property int broken: doesNotExist"
+    broken "a popup that throws" notifications/Card.qml "property int broken: doesNotExist"
 
-    kill $sway
+    kill $sway $dbus
     touch $out
   ''
