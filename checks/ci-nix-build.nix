@@ -41,6 +41,21 @@ pkgs.runCommand "check-ci-nix-build" { } ''
       echo "warning: unable to download 'https://e.org/x': HTTP error 200 (curl error: reset); retrying" >&2
       echo "error: Cannot build '/nix/store/x.drv'." >&2
       exit 1 ;;
+    # One cache fails, the next serves the path, then the build itself fails.
+    # Nix prints the first as an error even though it recovered.
+    next-cache-then-builder)
+      echo "error: unable to download 'https://x.cachix.org/nar/a.nar.zst': HTTP error 500" >&2
+      printf 'error: Cannot build '"'"'/nix/store/x.drv'"'"'.\n       Reason: \033[31;1mbuilder failed with exit code 1\033[0m.\n' >&2
+      exit 1 ;;
+    next-cache-then-timeout)
+      echo "error: unable to download 'https://x.cachix.org/nar/a.nar.zst': HTTP error 500" >&2
+      echo "error: timed out after 2 seconds" >&2
+      exit 1 ;;
+    # The download is what failed the build: its dependents say so.
+    nar-500-dependency)
+      echo "error: unable to download 'https://x.cachix.org/nar/a.nar.zst': HTTP error 500" >&2
+      printf 'error: Cannot build '"'"'/nix/store/x.drv'"'"'.\n       Reason: 1 dependency failed.\n' >&2
+      exit 1 ;;
     *) echo "unexpected attempt $n" >&2 ; exit 99 ;;
   esac
   EOF
@@ -72,6 +87,7 @@ pkgs.runCommand "check-ci-nix-build" { } ''
   grep -qF "::error: unable to download 'https://cache.nixos.org/nar/a%252Fb.nar.zst': HTTP error 416" stderr \
     || fail "the warning does not name the error"
   expect "nar-500-coloured ok" 2 0 "$good"
+  expect "nar-500-dependency ok" 2 0 "$good"
   expect "archive ok" 2 0 "$good"
   grep -qF "::error: Failed to open archive" stderr || fail "the warning does not name the error"
 
@@ -82,6 +98,8 @@ pkgs.runCommand "check-ci-nix-build" { } ''
   expect "builder" 1 100 ""
   expect "builder-prints-it" 1 1 ""
   expect "recovered-then-builder" 1 1 ""
+  expect "next-cache-then-builder" 1 1 ""
+  expect "next-cache-then-timeout" 1 1 ""
 
   # Nothing bypasses the wrapper, and nothing asks for --fallback. A `nix
   # build` in backticks is prose, in a pull request body.

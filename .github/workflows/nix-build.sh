@@ -18,6 +18,10 @@
 # output is prefixed "<name>> ", and without it the tail quoted after a
 # failure is prefixed "> ", so anchoring to the start of the line keeps a test
 # that merely prints one of these from being retried.
+#
+# A failed download does not mean the download failed the build: Nix prints the
+# same error when the next cache then serves the path. So a run in which a
+# builder also failed or timed out is not retried, or a flaky test would be.
 set -uo pipefail
 
 retry_delay="${NIX_BUILD_RETRY_DELAY:-30}"
@@ -37,10 +41,11 @@ status=$?
 
 if [ "$status" -ne 0 ]; then
 	# Colours are stripped only for matching; the job log keeps them.
-	matched="$(
-		sed 's/\x1b\[[0-9;]*m//g' "$work/stderr" |
-			grep -m1 -E "^ *error: (unable to download '[^']*': HTTP error [0-9]+|Failed to open archive \()"
-	)"
+	sed 's/\x1b\[[0-9;]*m//g' "$work/stderr" >"$work/plain"
+	matched=""
+	if ! grep -qE "^ *(Reason: builder |error: (builder for |timed out after ))" "$work/plain"; then
+		matched="$(grep -m1 -E "^ *error: (unable to download '[^']*': HTTP error [0-9]+|Failed to open archive \()" "$work/plain")"
+	fi
 	if [ -n "$matched" ]; then
 		matched="${matched#"${matched%%[! ]*}"}"
 		# To stderr, which the runner also reads for workflow commands. `%` is
