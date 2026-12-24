@@ -61,11 +61,15 @@ in
           ControlPath = "~/.ssh/sockets/S.%r@%h:%p";
           ControlPersist = "10m";
 
+          # A shared connection whose far end stops answering hangs every
+          # command that joins it, and those hung commands keep ControlPersist
+          # from ever expiring it. Probing drops it after about a minute.
+          ServerAliveInterval = 15;
+          ServerAliveCountMax = 3;
+
           # Upstream defaults, kept verbatim now that they are no longer implied.
           ForwardAgent = false;
           Compression = false;
-          ServerAliveInterval = 0;
-          ServerAliveCountMax = 3;
           HashKnownHosts = false;
           UserKnownHostsFile = "~/.ssh/known_hosts";
         };
