@@ -35,6 +35,7 @@ pkgs.runCommand "check-quickshell-loads"
       pkgs.sway-unwrapped
       pkgs.dbus
       self.packages.x86_64-linux.top-processes
+      self.packages.x86_64-linux.keybind-sheet.parse
       pkgs.libnotify
     ];
     FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.nerd-fonts.hack ]; };
@@ -47,6 +48,12 @@ pkgs.runCommand "check-quickshell-loads"
     # Short, because a Wayland socket path is limited to about 108 bytes.
     export XDG_RUNTIME_DIR="$(mktemp -d /tmp/qs.XXXX)"
     mkdir -p "$HOME"
+
+    # For the launcher to list.
+    export XDG_DATA_HOME="$HOME/.local/share"
+    mkdir -p "$XDG_DATA_HOME/applications"
+    printf '[Desktop Entry]\nType=Application\nName=Example\nExec=true\n' \
+      >"$XDG_DATA_HOME/applications/example.desktop"
 
     touch sway.conf
     WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 \
@@ -78,9 +85,14 @@ pkgs.runCommand "check-quickshell-loads"
         --urgency=critical summary "<b>body</b>" >notify.log 2>&1 &
       sleep 1
       qs ipc --path "$1" call keys mute >>qs.log 2>&1 || return 1
-      for panel in network bluetooth audio battery display calendar system; do
+      for panel in network bluetooth audio battery display calendar system session; do
         qs ipc --path "$1" call panels toggle $panel >>qs.log 2>&1 || return 1
         sleep 1
+      done
+      # A list that nothing answers here is empty, which is worth opening too.
+      for mode in apps windows clipboard projects keybinds actions modes; do
+        qs ipc --path "$1" call launcher toggle $mode >>qs.log 2>&1 || return 1
+        sleep 0.5
       done
       kill $qs
       wait $qs || true
@@ -100,6 +112,7 @@ pkgs.runCommand "check-quickshell-loads"
     broken "a syntax error" shell.qml "property int broken: {"
     broken "a binding that throws" shell.qml "property int broken: doesNotExist"
     broken "a panel that throws" panels/DisplayPanel.qml "property int broken: doesNotExist"
+    broken "a launcher that throws" launcher/LauncherWindow.qml "property int broken: doesNotExist"
     broken "a popup that throws" notifications/Card.qml "property int broken: doesNotExist"
 
     kill $sway $dbus

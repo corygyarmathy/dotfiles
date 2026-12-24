@@ -31,17 +31,13 @@
     # Which shell draws the bar; the tools it needs follow from it.
     desktop.shell = "classic";
 
-    rofi.enable = true;
     stylix.enable = true;
     brightness.enable = true;
     playerctl.enable = true;
     yazi.enable = true;
 
-    # The desktop's surfaces, one toggle each. The menus all go through
-    # rofi-menu.
-    power-menu.enable = true;
+    # The desktop's surfaces, one toggle each.
     clipboard.enable = true;
-    keybind-sheet.enable = true;
     screenshot.enable = true;
 
     obsidian-sync.enable = true;

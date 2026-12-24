@@ -32,7 +32,8 @@ let
     '';
   };
 
-  # The same parser, as a command a build gate can call: prints the sheet and
+  # The same parser, as a command that Quickshell's launcher reads and a build
+  # gate can call: prints the sheet and
   # fails if the file cannot be parsed or yields no binds at all. hyprland.nix
   # runs this over the checked-in binds.lua, so a file the sheet stops
   # understanding fails the build instead of silently losing its
@@ -43,9 +44,9 @@ let
     runtimeInputs = [ python3 ];
 
     text = ''
-      out="$(python3 ${./keybind-sheet.py} "$1")" || exit 1
+      out="$(python3 ${./keybind-sheet.py} "$@")" || exit 1
       [ -n "$out" ] || {
-        echo "keybind-sheet-parse: no binds parsed from '$1'" >&2
+        echo "keybind-sheet-parse: no binds parsed from '$*'" >&2
         exit 1
       }
       printf '%s\n' "$out"
@@ -58,6 +59,9 @@ symlinkJoin {
     sheet
     parse
   ];
+
+  # Without rofi, for Quickshell.
+  passthru = { inherit parse; };
 
   meta = {
     description = "Rofi keybind reference parsed from binds.lua";
