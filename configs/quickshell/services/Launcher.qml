@@ -15,6 +15,12 @@ Singleton {
 
   property string query: ""
 
+  readonly property alias apps: apps
+  readonly property alias windows: windows
+  readonly property alias clipboard: clipboard
+  readonly property alias projects: projects
+  readonly property alias binds: binds
+
   readonly property bool open: Panels.name === "launcher"
   readonly property var modes: [windows, clipboard, projects, binds, actions, prefixes]
   readonly property var source: modes.find(m => query.startsWith(m.prefix)) ?? apps
@@ -109,24 +115,6 @@ Singleton {
       id: memory
 
       property var uses: ({})
-    }
-  }
-
-  IpcHandler {
-    target: "launcher"
-
-    function toggle(mode: string): void {
-      const found = {
-        apps: apps,
-        windows: windows,
-        clipboard: clipboard,
-        projects: projects,
-        keybinds: binds,
-        actions: actions,
-        modes: prefixes
-      }[mode];
-      if (found)
-        root.toggle(found);
     }
   }
 }

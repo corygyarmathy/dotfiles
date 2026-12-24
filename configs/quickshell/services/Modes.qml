@@ -2,7 +2,6 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 
 Singleton {
   id: root
@@ -12,14 +11,6 @@ Singleton {
   property bool doNotDisturb: false
   // Each bar holds an idle inhibitor that follows this.
   property bool stayAwake: false
-
-  IpcHandler {
-    target: "modes"
-
-    function toggleDoNotDisturb(): void {
-      root.doNotDisturb = !root.doNotDisturb;
-    }
-  }
 
   // It also changes at the times in hyprsunset.conf, and does not say so.
   Timer {

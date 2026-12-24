@@ -3,6 +3,7 @@
 // The default is named after the path of this file, which a rebuild changes.
 //@ pragma StateDir $BASE/quickshell/desktop
 
+import QtQuick
 import Quickshell
 import qs.bar
 import qs.launcher
@@ -18,9 +19,8 @@ ShellRoot {
 
   Popups {}
 
-  LazyLoader {
-    active: Launcher.open
+  // A singleton does not exist until something uses it.
+  Component.onCompleted: Shortcuts.actions
 
-    LauncherWindow {}
-  }
+  LauncherWindow {}
 }
