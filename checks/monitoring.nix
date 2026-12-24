@@ -47,11 +47,11 @@
         ../modules/services/monitoring/deploy-metrics.nix
         ../modules/services/monitoring/journal-tail.nix
 
-        # Plaintext stand-ins for the three credentials the alerting path
+        # Plaintext stand-ins for the credentials the alerting path
         # reads: the SMTP token (never exercised - the sandbox has no network,
         # so the archive lane's sends fail and are ignored by these asserts),
-        # the ntfy access token, and the shared webhook password. All three
-        # are listed as private, so they land root-owned 0400 like sops-nix's
+        # the ntfy access token, the shared webhook password and the
+        # heartbeat URL. All are listed as private, so they land root-owned 0400 like sops-nix's
         # production defaults instead of world-readable store paths - the
         # webhook password is read by Alertmanager itself, and a missing
         # owner declaration must fail here the way it failed on homelab01.
@@ -60,7 +60,10 @@
             "monitoring/proton_smtp_token"
             "monitoring/ntfy/alerts-token"
             "monitoring/ntfy/webhook-password"
+            "monitoring/heartbeat/watchdog-url"
           ];
+          # The ntfy sink doubles as the heartbeat service.
+          secrets."monitoring/heartbeat/watchdog-url" = "http://127.0.0.1:2586/heartbeat";
           secrets."monitoring/proton_smtp_token" = "test-smtp-token";
           secrets."monitoring/ntfy/alerts-token" = "test-ntfy-token";
           secrets."monitoring/ntfy/webhook-password" = "test-webhook-password";
@@ -124,6 +127,8 @@
           # delivery nondeterministic in CI; the mute timing itself is
           # structural config covered by the amtool check next door.
           quietHours.enable = false;
+
+          heartbeat.enable = true;
 
           ntfy = {
             enable = true;
@@ -236,7 +241,7 @@
           # before anything has been sent. The instance must be the host, not
           # the shared localhost target, or the two hosts' alerts would merge.
           def am_scraped(_):
-              result = query('alertmanager_notifications_failed_total{job="alertmanager",integration="webhook"}')
+              result = query('alertmanager_notifications_failed_total{job="alertmanager",receiver_name="push"}')
               return bool(result) and all(r["metric"]["instance"] == "${nodes.machine.networking.hostName}" for r in result)
 
           retry(am_scraped, timeout=timedelta(seconds=180))
@@ -451,6 +456,12 @@
                   if line.strip() and json.loads(line).get("event") == "message"
               ]
 
+          with subtest("the watchdog reaches the heartbeat service, and only that"):
+              machine.wait_until_succeeds(
+                  "curl -sf 'http://localhost:2586/heartbeat/json?poll=1' | grep -q Watchdog",
+                  timeout=180,
+              )
+
           def titles(msgs):
               return {m.get("title", "") for m in msgs}
 
@@ -501,6 +512,7 @@
 
           assert crit and down and warn, "expected all three routed lanes to arrive: {}".format(sorted(titles(msgs)))
           assert not inhibited, "inhibition failed: HighMemoryUsage notified despite TargetDown firing"
+          assert not [m for m in msgs if "Watchdog" in m.get("title", "")], "Watchdog reached push"
           assert not info, "info-severity alert reached push; it should be email-only"
 
           # ntfy priorities: 5 urgent (buzz), 2 low (silent), 3 default.

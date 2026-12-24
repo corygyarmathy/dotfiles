@@ -93,6 +93,7 @@ in
                 alertmanager = {
                   enable = true;
                   ntfy.enable = true;
+                  heartbeat.enable = true;
                   email = {
                     to = "root@example.com";
                     from = "alerts@example.com";
@@ -150,6 +151,7 @@ in
         want=email route severity=info alertname=NixosRebootPending
         # ...and "push is failing" goes to email only, whatever its severity.
         want=email route severity=warning alertname=AlertPushFailing
+        want=heartbeat route severity=none alertname=Watchdog
 
         mkdir $out
       '';
@@ -480,6 +482,7 @@ in
 
   # Not a VM: what it asserts is a shape in the generated configuration, and
   # the file says why that shape is worth a check of its own.
+  push-canary = testLib.mkTest ./push-canary.nix;
   publish = import ./publish.nix { inherit pkgs self inputs; };
 
   # Not a VM either; the file says why a headless compositor is enough.

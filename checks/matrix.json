@@ -36,6 +36,7 @@
   "nvim-project-fmt",
   "opencode-hold-pushes",
   "publish",
+  "push-canary",
   "quickshell-loads",
   "reverse-proxy",
   "secrets",

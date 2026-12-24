@@ -315,6 +315,27 @@ in
         };
       };
 
+      # Dead man's switch: the Watchdog alert always fires, and is sent to an
+      # outside heartbeat service that pages when it stops arriving. One check
+      # covers both hosts, since their Alertmanagers are clustered.
+      #
+      # SETUP (one-time):
+      #  1. On healthchecks.io add a check named `watchdog`: simple schedule,
+      #     period 5 minutes, grace 15 minutes. Notify through Pushover, never
+      #     through this fleet's ntfy.
+      #  2. Put its ping URL in secrets/shared.yaml as
+      #     `monitoring/heartbeat/watchdog-url`.
+      #  3. Enable this on both hosts.
+      heartbeat = {
+        enable = lib.mkEnableOption "the external dead man's switch for alerting";
+
+        urlSecret = lib.mkOption {
+          type = lib.types.str;
+          default = "monitoring/heartbeat/watchdog-url";
+          description = "Sops secret holding the heartbeat check's ping URL";
+        };
+      };
+
       # Warning-severity push notifications are suppressed between these
       # times so a failing timer at 04:15 is read at breakfast rather than
       # buzzing then. Criticals ignore quiet hours by design. Applies to the
@@ -791,6 +812,11 @@ in
           group = "alertmanager";
         };
 
+        sops.secrets.${cfg.alertmanager.heartbeat.urlSecret} = lib.mkIf cfg.alertmanager.heartbeat.enable {
+          owner = "alertmanager";
+          group = "alertmanager";
+        };
+
         # ==========================================================
         # Routing design
         #
@@ -821,6 +847,11 @@ in
           enable = true;
 
           clusterPeers = cfg.alertmanager.clusterPeers;
+
+          # Push and the heartbeat are both webhooks, and AlertPushFailing must
+          # count only push's failures.
+          extraFlags = [ "--enable-feature=receiver-name-in-metrics" ];
+
           configuration = {
             global.resolve_timeout = "5m";
 
@@ -832,6 +863,16 @@ in
               repeat_interval = "24h";
 
               routes = [
+                # Always firing, so it must stop here whether or not anything
+                # is listening. A flush each minute, resent once four have
+                # passed, keeps pings inside the check's 5m period.
+                {
+                  receiver = if cfg.alertmanager.heartbeat.enable then "heartbeat" else "discard";
+                  matchers = [ "alertname = \"Watchdog\"" ];
+                  group_wait = "0s";
+                  group_interval = "1m";
+                  repeat_interval = "4m";
+                }
                 # "Push is broken" is news only on a lane that still works,
                 # so this one stops here: email, never push.
                 {
@@ -1002,6 +1043,20 @@ in
               ];
 
             receivers = [
+              (
+                if cfg.alertmanager.heartbeat.enable then
+                  {
+                    name = "heartbeat";
+                    webhook_configs = [
+                      {
+                        url_file = config.sops.secrets.${cfg.alertmanager.heartbeat.urlSecret}.path;
+                        send_resolved = false;
+                      }
+                    ];
+                  }
+                else
+                  { name = "discard"; }
+              )
               {
                 name = "email";
                 email_configs = [

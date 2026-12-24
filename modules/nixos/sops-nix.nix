@@ -74,6 +74,8 @@ in
         "monitoring/proton_smtp_token"
         "monitoring/ntfy/alerts-token"
         "monitoring/ntfy/webhook-password"
+        # One dead man's switch for the clustered pair.
+        "monitoring/heartbeat/watchdog-url"
 
         # One Cloudflare zone. Both servers run Caddy and both answer the same
         # DNS-01 challenge with this token.

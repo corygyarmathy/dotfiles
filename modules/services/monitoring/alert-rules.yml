@@ -280,6 +280,17 @@ groups:
 
   - name: alerting
     rules:
+      # Always fires. It goes only to the outside heartbeat service, which
+      # pages when it stops (monitoring.nix).
+      - alert: Watchdog
+        expr: vector(1)
+        labels:
+          severity: none
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/alerting#watchdog"
+          summary: "The alerting pipeline is running"
+          description: "Always firing by design. A page means this stopped arriving."
+
       # Push delivery keeps failing. Routed to email only (monitoring.nix).
       #
       # Alertmanager retries within a flush for up to group_interval (10m) and
@@ -290,7 +301,7 @@ groups:
       # 1.5 rather than 1 because increase() extrapolates past whole steps.
       # Summed because `reason` can change while the lane stays broken.
       - alert: AlertPushFailing
-        expr: sum by (instance) (increase(alertmanager_notifications_failed_total{job="alertmanager",integration="webhook"}[25m])) > 1.5
+        expr: sum by (instance) (increase(alertmanager_notifications_failed_total{job="alertmanager",receiver_name="push"}[25m])) > 1.5
         labels:
           severity: warning
         annotations:
