@@ -135,7 +135,7 @@ jobs:
               | jq -r '.[]'
           )
           if [ "${#drvs[@]}" -gt 0 ]; then
-            nix build --no-link "${drvs[@]/%/^*}"
+            .github/workflows/nix-build.sh --no-link "${drvs[@]/%/^*}"
           fi
 
           echo "::notice::Running: ${argv[*]}"
@@ -175,7 +175,7 @@ jobs:
       # a PR in the first place, the same posture flake-update takes.
       - name: Build ${{ matrix.package }}
         if: steps.run.outputs.changed == 'true'
-        run: nix build --print-build-logs --no-link ".#${{ matrix.package }}"
+        run: .github/workflows/nix-build.sh --print-build-logs --no-link ".#${{ matrix.package }}"
 
       - name: Open pull request
         id: cpr

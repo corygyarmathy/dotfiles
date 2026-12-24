@@ -8,6 +8,7 @@
   "alertmanager-config",
   "auto-upgrade-build-gate",
   "bless-boot-guard",
+  "ci-nix-build",
   "deploy-activate",
   "deploy-schema",
   "deploy-sudo",

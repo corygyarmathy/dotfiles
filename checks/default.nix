@@ -413,6 +413,9 @@ in
   # Also not a VM: which transitions hold a token is a question about the
   # pinned source's registry, which the file says no running binary answers.
   afk-agent-tokens = import ./afk-agent-tokens.nix { inherit self; };
+  # Not a VM: the workflows' build wrapper is a script, and the file says why it
+  # runs against a stand-in `nix`.
+  ci-nix-build = import ./ci-nix-build.nix { inherit pkgs; };
   digital-garden = testLib.mkTest ./digital-garden.nix;
   # Not a VM: whether a serving host serves the site the garden repository's
   # preview renders is a question about evaluation.
