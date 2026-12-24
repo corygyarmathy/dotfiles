@@ -13,7 +13,7 @@ name: flake-update
 #             refreshes any package hash that depends on the lock, so the lock
 #             never ships without the hashes it needs.
 #   diff    - per host: build at the old lock, build at the new one, and record
-#             `nix store diff-closures` between them.
+#             what changed between them (ADR 0015).
 #   pr      - assembles one pull request carrying every host's delta in the
 #             COMMIT BODY, so it survives in `git log` rather than only on the PR.
 #
@@ -193,14 +193,27 @@ jobs:
           before="$(cat before.path)"
           after="$(cat after.path)"
 
+          # What changed on this host, or nothing: an empty file is what tells
+          # the PR job there is nothing to deploy here (ADR 0015).
+          #
           # diff-closures emits ANSI colour codes even when not writing to a
           # terminal; strip them so the commit message stays plain text.
           #
           # Deliberately not `|| true`: a failure here would produce an empty
-          # file, which the PR job reads as "no package changes" - a silently
+          # file, which the PR job reads as "nothing changed" - a silently
           # wrong summary is worse than a failed job.
-          NO_COLOR=1 nix store diff-closures "$before" "$after" \
-            | sed $'s/\x1b\\[[0-9;]*m//g' > "diff-${{ matrix.host }}.txt"
+          delta="$(NO_COLOR=1 nix store diff-closures "$before" "$after" \
+            | sed $'s/\x1b\\[[0-9;]*m//g')"
+
+          # The system's version label and nixpkgs' source move with every
+          # nixpkgs update. With nothing else listed, no package moved, so ask
+          # whether the content of any file did.
+          if [ -z "$(sed -E '/^(nixos-system-|source:)/d' <<<"$delta")" ]; then
+            nix path-info -r "$before" > before.paths
+            nix path-info -r "$after" > after.paths
+            delta="$(.github/workflows/closure-changes.py before.paths after.paths "$GITHUB_SHA")"
+          fi
+          printf '%s' "$delta" > "diff-${{ matrix.host }}.txt"
 
           echo "--- ${{ matrix.host }} ---"
           cat "diff-${{ matrix.host }}.txt"
@@ -255,16 +268,14 @@ jobs:
               any_changed=true
               summary="$summary$(cat "$file")"$'\n\n'
             else
-              summary="$summary(no package changes)"$'\n\n'
+              summary="$summary(nothing changed)"$'\n\n'
             fi
           done
 
-          # Every host closure identical means the update only refreshed lock
-          # metadata - rev and narHash - without moving any package. There is
-          # nothing to review and nothing worth recording in git history.
+          # The inputs moved, but nothing any host runs or reads did (ADR 0015).
           if [ "$any_changed" != true ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Lock metadata changed but no closure did. Skipping PR."
+            echo "::notice::The lock changed, but nothing on any host did. Skipping PR."
             exit 0
           fi
 
@@ -291,7 +302,7 @@ jobs:
           commit-message: |
             build(nix): update flake.lock
 
-            Per-host package changes (nix store diff-closures):
+            What changed on each host:
 
             ${{ steps.summary.outputs.summary }}
           body: |

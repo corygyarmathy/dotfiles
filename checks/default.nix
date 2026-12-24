@@ -417,6 +417,8 @@ in
   automerge-nudge = import ./automerge-nudge.nix { inherit pkgs; };
   # Not a VM: a script, run against a stand-in `gh`.
   ci-already-tested = import ./ci-already-tested.nix { inherit pkgs; };
+  # Not a VM: a script, run against closures made up for it.
+  ci-closure-changes = import ./ci-closure-changes.nix { inherit pkgs; };
   # Not a VM: the workflows' build wrapper is a script, and the file says why it
   # runs against a stand-in `nix`.
   ci-nix-build = import ./ci-nix-build.nix { inherit pkgs; };
