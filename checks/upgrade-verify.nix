@@ -95,6 +95,49 @@
           RestartSec = "30s";
         };
       };
+
+      # A third kind: the shape of a container guarded on the NFS mount
+      # (media-stack.nix). Every attempt fails slowly in ExecStartPre and is
+      # retried at once, so the unit is in "activating (start-pre)" almost all
+      # the time and in auto-restart almost never.
+      systemd.services.cg-verify-guarded = {
+        description = "Unit whose start guard keeps failing";
+        startLimitIntervalSec = 0;
+        serviceConfig = {
+          ExecStartPre = pkgs.writeShellScript "cg-failing-guard" ''
+            ${pkgs.coreutils}/bin/sleep 3
+            exit 1
+          '';
+          ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+          Restart = "on-failure";
+        };
+      };
+
+      # Not broken at all: a oneshot is "activating" for as long as it runs,
+      # like a backup that happens to overlap verification.
+      systemd.services.cg-verify-longjob = {
+        description = "Healthy oneshot that is still running";
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+        };
+      };
+
+      # A mount that sits in "activating" until the test lets it fail. mount(8)
+      # hands an unknown type to mount.<type>, found through the system path.
+      environment.systemPackages = [
+        (pkgs.writeShellScriptBin "mount.cghang" ''
+          while [ -e /run/cg-mount-hang ]; do ${pkgs.coreutils}/bin/sleep 0.2; done
+          exit 1
+        '')
+      ];
+      systemd.mounts = [
+        {
+          what = "cghang";
+          where = "/mnt/cghang";
+          type = "cghang";
+        }
+      ];
     };
 
   # A second machine, because this is the only subtest that lets the rollback
@@ -220,8 +263,8 @@
         return out
 
 
-    def arm(staged, rolled_back_ago=None, node=None):
-        """Put the state dir in a known shape, then run verification.
+    def prepare(staged, rolled_back_ago=None, node=None):
+        """Put the state dir in a known shape.
 
         `staged` is what nixos-upgrade will claim to have staged - None leaves
         no record at all, which is how a host that has not upgraded since this
@@ -246,10 +289,39 @@
             )
 
         node.succeed("journalctl --rotate && journalctl --vacuum-time=1s")
+
+
+    def arm(staged, rolled_back_ago=None, node=None):
+        """Prepare, then run a verification that must find something wrong."""
+        node = node or machine
+        prepare(staged, rolled_back_ago, node)
         # Verification exits non-zero whenever it refuses *and* when it acts -
         # the outcome is the result, not an error.
         node.fail("systemctl start nixos-upgrade-verify.service")
         return node.succeed("journalctl -u nixos-upgrade-verify.service --no-pager")
+
+
+    def record_baseline():
+        """Run the script nixos-upgrade records its baseline with."""
+        machine.succeed(
+            "$(systemctl show nixos-upgrade -p ExecStartPre --value"
+            " | grep -o '/nix/store/[^ ;]*-nixos-upgrade-baseline' | head -n1)"
+        )
+        return machine.succeed("cat {}/failed-units-baseline".format(STATE)).split()
+
+
+    def assert_blessed():
+        """Run a verification that must find nothing wrong."""
+        machine.succeed("rm -f {}".format(METRICS))
+        machine.succeed("systemctl start nixos-upgrade-verify.service")
+        assert metric("nixos_verify_result") == "1"
+
+
+    def clear(unit):
+        """Stop a unit that is still starting, which leaves it failed."""
+        machine.succeed("systemctl stop {}".format(unit))
+        machine.execute("systemctl reset-failed {}".format(unit))
+        machine.fail("systemctl is-failed --quiet {}".format(unit))
 
 
     machine.wait_for_unit("multi-user.target")
@@ -330,9 +402,70 @@
         # No reset-failed here: a unit stopped out of auto-restart goes
         # inactive, never through failed, so there is nothing to reset.
 
+    with subtest("a unit stuck in its start guard counts"):
+        # #334: a container waiting on an NFS server that went away never
+        # reaches failed and is almost never seen in auto-restart.
+        machine.succeed("systemctl start --no-block cg-verify-guarded.service")
+        machine.wait_until_succeeds(
+            "test $(systemctl show cg-verify-guarded -p NRestarts --value) -ge 1"
+        )
+
+        journal = arm(staged=current, rolled_back_ago=60)
+
+        assert "cg-verify-guarded" in journal, journal
+        assert metric("nixos_verify_result") == "0"
+
+    with subtest("a unit already stuck before the upgrade does not"):
+        # The same looping unit, now seen by the baseline as well. Counting it
+        # only afterwards would revert a good generation.
+        prepare(staged=current)
+        baseline = record_baseline()
+        assert "cg-verify-guarded.service" in baseline, baseline
+
+        assert_blessed()
+        # Still looping, so it was the baseline that excused it.
+        machine.succeed(
+            "systemctl show cg-verify-guarded -p ActiveState --value | grep -qx activating"
+        )
+        clear("cg-verify-guarded.service")
+
+    with subtest("a mount that keeps failing is one failure in either state"):
+        machine.succeed("touch /run/cg-mount-hang")
+        machine.succeed("systemctl start --no-block mnt-cghang.mount")
+        machine.wait_until_succeeds(
+            "systemctl show mnt-cghang.mount -p ActiveState --value | grep -qx activating"
+        )
+
+        journal = arm(staged=current, rolled_back_ago=60)
+        assert "mnt-cghang.mount" in journal, journal
+
+        # Activating when the baseline is taken, failed when verification looks.
+        prepare(staged=current)
+        baseline = record_baseline()
+        assert "mnt-cghang.mount" in baseline, baseline
+        machine.succeed("rm /run/cg-mount-hang")
+        machine.wait_until_succeeds("systemctl is-failed mnt-cghang.mount")
+
+        assert_blessed()
+        machine.succeed("systemctl reset-failed mnt-cghang.mount")
+
+    with subtest("a oneshot that is still running is not stuck"):
+        machine.succeed("systemctl start --no-block cg-verify-longjob.service")
+        machine.wait_until_succeeds(
+            "systemctl show cg-verify-longjob -p ActiveState --value | grep -qx activating"
+        )
+        prepare(staged=current)
+
+        assert_blessed()
+        machine.succeed(
+            "systemctl show cg-verify-longjob -p ActiveState --value | grep -qx activating"
+        )
+        clear("cg-verify-longjob.service")
+
     with subtest("a healthy staged generation is blessed"):
-        # The crashlooper subtest above already cleared the canary, so
-        # everything is clean here by construction.
+        # The subtests above cleared everything they broke, so all is clean
+        # here by construction.
+        prepare(staged=current)
         machine.succeed("systemctl start nixos-upgrade-verify.service")
 
         assert metric("nixos_verify_result") == "1"
