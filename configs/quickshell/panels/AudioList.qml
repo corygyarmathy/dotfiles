@@ -10,6 +10,8 @@ List {
   required property var nodes
   required property var current
 
+  visible: nodes.length > 0
+
   Repeater {
     model: ScriptModel {
       values: root.nodes
@@ -23,15 +25,6 @@ List {
       selected: modelData === root.current
       detail: selected ? "In use" : ""
       onClicked: Audio.use(modelData)
-    }
-  }
-
-  ListRow {
-    icon: "\u{F062E}" // tune
-    label: "Open the mixer"
-    onClicked: {
-      Quickshell.execDetached(["pavucontrol"]);
-      Panels.close();
     }
   }
 }

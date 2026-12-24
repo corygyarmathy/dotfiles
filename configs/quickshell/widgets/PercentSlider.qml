@@ -21,6 +21,8 @@ Item {
   Pressable {
     id: button
 
+    // In line with the rows of a list.
+    x: Theme.space
     width: Theme.space * 3
     height: parent.height
     enabled: root.iconPressable
@@ -113,5 +115,6 @@ Item {
     font.family: Theme.mono
     font.bold: true
     anchors.right: parent.right
+    anchors.rightMargin: Theme.space
   }
 }

@@ -3,11 +3,12 @@ import QtQuick.Window
 import qs.services
 import qs.theme
 
-// The list a tile opens below its row. Opened by a keybind, its first row
-// takes the focus.
+// A list of rows. When a keybind opened the panel, the first row of its primary
+// list takes the focus.
 Rectangle {
   id: root
 
+  property bool primary: true
   default property alias content: column.data
   width: parent?.width ?? 0
   height: column.height + Theme.space
@@ -20,7 +21,7 @@ Rectangle {
 
   function focusFirst(): void {
     // A row in a window that is not up yet cannot hold the focus.
-    if (!Panels.byKeyboard || !active)
+    if (!primary || !Panels.byKeyboard || !active)
       return;
     const rows = column.visibleChildren.filter(c => c.activeFocusOnTab).sort((a, b) => a.y - b.y);
     if (rows.length > 0) {

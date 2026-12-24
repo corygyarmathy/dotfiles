@@ -32,20 +32,11 @@ List {
 
   // Pairing can need a PIN and an agent to ask for it, which is blueman's job.
   ListRow {
-    visible: Blue.on
     icon: "\u{F0415}" // plus
     label: "Pair a new device"
     onClicked: {
       Quickshell.execDetached(["blueman-manager"]);
       Panels.close();
     }
-  }
-
-  Label {
-    visible: !Blue.on
-    width: parent.width
-    padding: Theme.space
-    text: `Bluetooth: ${Blue.summary}`
-    color: Theme.fgSecondary
   }
 }

@@ -70,17 +70,59 @@ PanelWindow {
     enabled: Modes.stayAwake
   }
 
-  LazyLoader {
-    active: Panels.name === "quicksettings" && Panels.output === bar.screen?.name
+  component PanelLoader: LazyLoader {
+    required property string panel
 
-    QuickSettings {
+    active: Panels.name === panel && Panels.output === bar.screen?.name
+  }
+
+  PanelLoader {
+    panel: "network"
+
+    NetworkPanel {
       host: bar
-      icon: status.iconFor(Panels.anchor)
+      icon: status.iconFor("network")
+    }
+  }
+
+  PanelLoader {
+    panel: "bluetooth"
+
+    BluetoothPanel {
+      host: bar
+      icon: status.iconFor("bluetooth")
+    }
+  }
+
+  PanelLoader {
+    panel: "audio"
+
+    AudioPanel {
+      host: bar
+      icon: status.iconFor("audio")
+    }
+  }
+
+  PanelLoader {
+    panel: "battery"
+
+    BatteryPanel {
+      host: bar
+      icon: status.iconFor("battery")
+    }
+  }
+
+  PanelLoader {
+    panel: "controls"
+
+    ControlsPanel {
+      host: bar
+      icon: status.iconFor("controls")
     }
   }
 
   // When the shell starts and when a monitor is plugged in, so that the sliders
-  // are ready before quick settings is opened.
+  // are ready before their panel is opened.
   Component.onCompleted: Brightness.refresh()
 
   // Or the panel would come back with the monitor.
