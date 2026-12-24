@@ -1,6 +1,5 @@
 pragma Singleton
 
-import QtQuick
 import Quickshell
 import Quickshell.Io
 
@@ -8,7 +7,8 @@ Singleton {
   id: root
 
   readonly property alias night: night
-  readonly property alias doNotDisturb: doNotDisturb
+  // Holds back notification popups. They still reach the history.
+  property bool doNotDisturb: false
   // Each bar holds an idle inhibitor that follows this.
   property bool stayAwake: false
 
@@ -16,17 +16,8 @@ Singleton {
     target: "modes"
 
     function toggleDoNotDisturb(): void {
-      doNotDisturb.toggle();
+      root.doNotDisturb = !root.doNotDisturb;
     }
-  }
-
-  // Dunst can also be paused from outside the shell, and does not say so.
-  Timer {
-    interval: 5000
-    running: true
-    repeat: true
-    triggeredOnStart: true
-    onTriggered: doNotDisturb.refresh()
   }
 
   CommandToggle {
@@ -41,15 +32,5 @@ Singleton {
     offText: "true"
     turnOn: ["hyprctl", "hyprsunset", "temperature", `${kelvin}`]
     turnOff: ["hyprctl", "hyprsunset", "identity"]
-  }
-
-  CommandToggle {
-    id: doNotDisturb
-
-    readCommand: ["dunstctl", "is-paused"]
-    onText: "true"
-    offText: "false"
-    turnOn: ["dunstctl", "set-paused", "true"]
-    turnOff: ["dunstctl", "set-paused", "false"]
   }
 }

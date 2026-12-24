@@ -32,11 +32,11 @@ Column {
   // that one click is enough, and change shape as well as colour when on, so
   // that neither is left on unnoticed.
   BarIcon {
-    icon: Modes.doNotDisturb.on ? "\u{F009B}" : "\u{F009A}" // bell-off, bell
-    tone: Modes.doNotDisturb.on ? Theme.accent : Modes.doNotDisturb.available ? Theme.fgSecondary : Theme.fgMuted
-    tip: `Do not disturb: ${!Modes.doNotDisturb.available ? "unavailable" : Modes.doNotDisturb.on ? "on, notifications are held back" : "off"}`
+    icon: Modes.doNotDisturb ? "\u{F009B}" : "\u{F009A}" // bell-off, bell
+    tone: Modes.doNotDisturb ? Theme.accent : Theme.fgSecondary
+    tip: `Do not disturb: ${Modes.doNotDisturb ? "on, notifications are held back" : "off"}`
     hint: "Click to toggle, Super+N"
-    onClicked: Modes.doNotDisturb.toggle()
+    onClicked: Modes.doNotDisturb = !Modes.doNotDisturb
   }
 
   BarIcon {
