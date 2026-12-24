@@ -70,11 +70,8 @@
     },
   },
 
-  // Format every file after it is written/edited, through the one pipeline
-  // CI gates on: the enclosing flake's `formatter` output (ADR 0008).
-  // `project-fmt` (packages/project-fmt) runs the same program `nix fmt` does,
-  // but keeps it built: `nix fmt` re-evaluates the flake after every edit,
-  // which took 5-6 seconds each time.
+  // Format every file after it is written/edited, through project-fmt
+  // (packages/project-fmt); see ADR 0008.
   //
   // One custom entry rather than per-language commands, because per-language
   // commands were the drift: ruff's formatter disagrees with black on

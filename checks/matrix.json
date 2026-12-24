@@ -31,6 +31,7 @@
   "media-nfs-recovery",
   "monitoring",
   "ntfy",
+  "nvim-project-fmt",
   "publish",
   "quickshell-loads",
   "reverse-proxy",
