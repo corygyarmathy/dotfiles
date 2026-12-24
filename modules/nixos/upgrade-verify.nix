@@ -59,8 +59,10 @@
 # before the upgrade would revert every generation it was ever offered, for a
 # reason that has nothing to do with the new one.
 #
-# So nixos-upgrade records the set of failed units *before* it does anything,
-# and verification only counts units that were not already failing. Three more
+# So nixos-upgrade records the set of failing units *before* it does anything,
+# and verification only counts units that were not already failing. Both sides
+# use the same `failingUnits` script: a state only the verdict counted would
+# turn every unit already in it into a new failure. Three more
 # guards on top of that:
 #
 #   - no baseline, or one older than `baselineMaxAge`, means report but never
@@ -74,11 +76,11 @@
 # night of 2026-08-26, when an upgrade introduced alertmanager-ntfy onto a
 # port gluetun already held and every guard misfired at once:
 #
-#   - A unit stuck in "activating (auto-restart)" counts as failing. One with
-#     Restart= configured whose restarts stay slower than its start limit
-#     never reaches the terminal "failed" state, so it is invisible to
-#     list-units --failed forever; that unit looped six thousand times while
-#     verification looked straight through it.
+#   - A unit stuck restarting counts as failing. One with Restart= configured
+#     whose restarts stay slower than its start limit never reaches the
+#     terminal "failed" state, so it is invisible to list-units --failed
+#     forever; that unit looped six thousand times while verification looked
+#     straight through it. `failingUnits` says how such a unit is recognised.
 #   - The machinery's own units do not count against the generation.
 #     nixos-upgrade enters the failed state before the ExecStopPost that
 #     triggers verification whenever the run fails for any reason, so counting
@@ -176,7 +178,37 @@ let
 
   host = config.networking.hostName;
 
-  failedUnits = "${pkgs.systemd}/bin/systemctl list-units --failed --plain --no-legend --no-pager";
+  # The units that are failing right now, one per line and sorted for comm.
+  #
+  # `failed` alone misses a unit that keeps being retried, which stays in
+  # `activating` for as long as the retries last. `activating` alone is too
+  # broad: a oneshot is in it for as long as it runs, so a backup or a garbage
+  # collection would read as stuck. What counts from `activating` is:
+  #
+  #   - a unit waiting for its next restart (auto-restart).
+  #   - a unit systemd has already restarted (NRestarts). A container guarded
+  #     on the NFS mount (media-stack.nix) spends a minute of every attempt in
+  #     start-pre and 100ms in auto-restart, so the substate alone almost never
+  #     shows it. The count is reset by an explicit start, not by a retry.
+  #   - a mount. One behind an automount that something keeps touching swings
+  #     between activating and failed, and has no restart count to read.
+  #
+  # One list-units call for both states, so a unit moving between them cannot
+  # fall in the gap between two.
+  failingUnits = pkgs.writeShellScript "nixos-failing-units" ''
+    set -uo pipefail
+    ${pkgs.systemd}/bin/systemctl list-units --state=failed,activating --plain --no-legend --no-pager \
+      | while read -r unit _load active sub _; do
+        case "$active:$sub:$unit" in
+          failed:* | activating:auto-restart*:* | activating:*.mount) ;;
+          *)
+            restarts="$(${pkgs.systemd}/bin/systemctl show --property=NRestarts --value -- "$unit")"
+            [ "''${restarts:-0}" -gt 0 ] || continue
+            ;;
+        esac
+        printf '%s\n' "$unit"
+      done | ${pkgs.coreutils}/bin/sort -u
+  '';
 
   # Snapshot the units that are already failing, before the upgrade touches
   # anything. Written even when empty - an empty baseline is a real answer and
@@ -184,7 +216,7 @@ let
   baselineScript = pkgs.writeShellScript "nixos-upgrade-baseline" ''
     set -uo pipefail
     mkdir -p "${stateDir}"
-    ${failedUnits} | ${pkgs.gawk}/bin/awk '{print $1}' | sort -u > "${baselineFile}.tmp"
+    ${failingUnits} > "${baselineFile}.tmp"
     mv "${baselineFile}.tmp" "${baselineFile}"
   '';
 
@@ -243,20 +275,7 @@ let
 
     now="$(date +%s)"
 
-    # Failed units, plus anything stuck restarting. A unit with Restart=
-    # configured that keeps losing the race against its own start limit sits
-    # in "activating (auto-restart)" indefinitely and never reaches "failed":
-    # alertmanager-ntfy crash-looped six thousand times overnight on
-    # 2026-08-26 while every check that read only list-units --failed saw a
-    # clean host. A service that is being restarted because it keeps dying is
-    # failing, whatever systemd's terminal-state vocabulary says.
-    {
-      ${failedUnits} | ${pkgs.gawk}/bin/awk '{print $1}'
-      # Columns of list-units are UNIT LOAD ACTIVE SUB: auto-restart is a
-      # substate, hence $4.
-      ${pkgs.systemd}/bin/systemctl list-units --state=activating --plain --no-legend --no-pager \
-        | ${pkgs.gawk}/bin/awk '$4 == "auto-restart" {print $1}'
-    } | sort -u > "${stateDir}/failed-units-now"
+    ${failingUnits} > "${stateDir}/failed-units-now"
 
     # Units owned by this machinery rather than by the generation being
     # judged. nixos-upgrade enters the failed state *before* its ExecStopPost
@@ -502,7 +521,7 @@ in
       type = lib.types.ints.positive;
       default = 6 * 60 * 60;
       description = ''
-        How old the pre-upgrade snapshot of failed units may be and still be
+        How old the pre-upgrade snapshot of failing units may be and still be
         used as evidence. Past this, verification reports but will not roll
         back, since it can no longer tell a new failure from an old one.
       '';
