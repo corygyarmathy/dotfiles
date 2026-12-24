@@ -18,16 +18,30 @@ local requested = {} -- asked for by LazyVim, not started yet
 local running = {} -- buf -> { write = whether the result is saved }
 local again = {} -- asked for while running, likewise
 local applying = {}
+local declined = {} -- project roots not trusted when last asked, this session
 
-local function has_project_formatter(buf)
+local function project_root(buf)
 	local name = vim.api.nvim_buf_get_name(buf)
 	if name == "" or vim.bo[buf].buftype ~= "" or vim.fn.executable("project-fmt") == 0 then
-		return false
+		return nil
 	end
 	-- Resolved, because ~/.config/nvim is a symlink into a project.
 	return vim.fs.root(vim.uv.fs_realpath(name) or name, function(entry, dir)
 		return entry == "treefmt.toml" and vim.uv.fs_stat(dir .. "/flake.nix") ~= nil
-	end) ~= nil
+	end)
+end
+
+-- The formatter is whatever program the project's flake declares, so running it
+-- runs the project's code. Neovim asks once per project and remembers a yes.
+-- Without one nothing formats the file: conform's Prettier would run the
+-- project's code too, from node_modules or a .prettierrc.cjs.
+local function trusted(buf, ask_again)
+	local root = project_root(buf)
+	if not root or (declined[root] and not ask_again) then
+		return false
+	end
+	declined[root] = vim.secure.read(root) ~= true or nil
+	return not declined[root]
 end
 
 local function run(buf, write)
@@ -95,7 +109,7 @@ function M.setup()
 		primary = true,
 		priority = 200,
 		sources = function(buf)
-			return has_project_formatter(buf) and { "project-fmt" } or {}
+			return project_root(buf) and { "project-fmt" } or {}
 		end,
 		format = function(buf)
 			if applying[buf] then
@@ -108,7 +122,7 @@ function M.setup()
 			vim.schedule(function()
 				if requested[buf] then
 					requested[buf] = nil
-					if vim.api.nvim_buf_is_valid(buf) then
+					if vim.api.nvim_buf_is_valid(buf) and trusted(buf, true) then
 						run(buf, false)
 					end
 				end
@@ -123,7 +137,7 @@ function M.setup()
 			local wanted = requested[args.buf]
 			requested[args.buf] = nil
 			-- `:w other` writes a copy; the buffer's own file was not saved.
-			if wanted and args.match == vim.api.nvim_buf_get_name(args.buf) then
+			if wanted and args.match == vim.api.nvim_buf_get_name(args.buf) and trusted(args.buf) then
 				run(args.buf, true)
 			end
 		end,

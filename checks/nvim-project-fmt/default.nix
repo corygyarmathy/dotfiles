@@ -23,7 +23,7 @@ runCommand "check-nvim-project-fmt"
   }
   ''
     export HOME="$PWD/home"
-    mkdir -p "$HOME" config/lua/plugins
+    mkdir -p "$HOME/.local/state/nvim" config/lua/plugins
     cp ${../../configs/nvim/lua/project_fmt.lua} config/lua/project_fmt.lua
     cp ${../../configs/nvim/lua/plugins/conform.nvim.lua} config/lua/plugins/conform_spec.lua
     export CONFIG="$PWD/config" CONFORM=${vimPlugins.conform-nvim}

@@ -118,6 +118,36 @@ cases.symlinked = {
 	want = { "x = 1" },
 }
 
+-- Declined, a project is not asked about again until a manual format, and
+-- nothing else formats its files.
+cases.untrusted = {
+	answer = 1, -- ignore
+	run = function()
+		vim.cmd("write")
+		vim.cmd("write")
+		wait(1500)
+		check(Asked == 1, "asked " .. Asked .. " times, expected once")
+		LazyVim.format.run(0)
+		wait(1500)
+		check(Asked == 2, "a manual format did not ask again")
+		check(vim.api.nvim_buf_get_lines(0, 0, -1, false)[1] == "x=1", "untrusted formatter ran")
+	end,
+	want = { "x=1" },
+}
+
+cases.trusted_when_asked = {
+	answer = 4, -- allow
+	run = function()
+		vim.cmd("write")
+		wait(1500)
+		type_line("y=2")
+		vim.cmd("write")
+		wait(1500)
+		check(Asked == 1, "asked " .. Asked .. " times, expected once")
+	end,
+	want = { "x = 1", "y = 2" },
+}
+
 cases.no_project = {
 	run = function()
 		vim.fn.delete("treefmt.toml")
@@ -167,6 +197,16 @@ vim.api.nvim_create_autocmd("BufWritePre", {
 })
 require("conform").setup({ formatters = require("plugins.conform_spec").opts.formatters })
 require("project_fmt").setup()
+
+-- Neovim's trust prompt. A case without an answer is in a trusted project.
+Asked = 0
+vim.fn.confirm = function()
+	Asked = Asked + 1
+	return case.answer or 1
+end
+if not case.answer then
+	assert(vim.secure.trust({ action = "allow", path = vim.fn.getcwd() }))
+end
 
 vim.schedule(function()
 	vim.fn.writefile({}, "ran")
