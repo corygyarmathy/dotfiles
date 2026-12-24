@@ -29,7 +29,7 @@
     hyprlock.enable = true;
     hyprsunset.enable = true;
     # Which shell draws the bar; the tools it needs follow from it.
-    desktop.shell = "classic";
+    desktop.shell = "quickshell";
 
     stylix.enable = true;
     brightness.enable = true;
