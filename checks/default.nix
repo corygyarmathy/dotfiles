@@ -461,6 +461,8 @@ in
   media-nfs-recovery = testLib.mkTest ./media-nfs-recovery.nix;
   monitoring = testLib.mkTest ./monitoring.nix;
   ntfy = testLib.mkTest ./ntfy.nix;
+  # Not a VM: the plugin is a script, run against a stand-in for OpenCode.
+  opencode-hold-pushes = import ./opencode-hold-pushes { inherit pkgs self; };
 
   # Not a VM: what it asserts is a shape in the generated configuration, and
   # the file says why that shape is worth a check of its own.

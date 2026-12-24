@@ -43,6 +43,10 @@ in
       force = true;
     };
 
+    # OpenCode loads whatever is in plugins/ by itself.
+    xdg.configFile."opencode/plugins/hold-finished-pushes.js".source =
+      ../../../configs/opencode/plugins/hold-finished-pushes.js;
+
     # Herdr's managed OpenCode integration assets, sourced from the pinned
     # herdr package rather than installed by a local `herdr integration`
     # command, so they stay reproducible and version-locked to herdr.
