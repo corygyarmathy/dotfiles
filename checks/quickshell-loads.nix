@@ -23,8 +23,8 @@ let
   user = host.config.home-manager.users.coryg;
   inherit (user.programs) quickshell;
 
-  # CI builds the host with the classic shell only, so nothing else evaluates
-  # these with this one.
+  # Building the host checks these for the shell it has. This holds for
+  # Quickshell even while the host is back on the classic one.
   failed = map (a: a.message) (pkgs.lib.filter (a: !a.assertion) user.assertions);
 in
 assert pkgs.lib.assertMsg (failed == [ ]) (pkgs.lib.concatStringsSep "\n" failed);
