@@ -21,6 +21,8 @@ in
   config = lib.mkIf config.cg.home.hyprland.enable {
     cg.home = {
       quickshell.enable = lib.mkDefault (config.cg.home.desktop.shell == "quickshell");
+      # hyprlock stays on beside it, as the fallback.
+      quickshell-lock.enable = lib.mkDefault (config.cg.home.desktop.shell == "quickshell");
 
       waybar = {
         enable = classic;

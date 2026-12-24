@@ -22,6 +22,10 @@ in
     # Polkit is required for privilege escalation
     security.polkit.enable = true;
 
+    # For the Quickshell lock screen. A fingerprint reader would hold up the
+    # password until it gives up, because PAM asks for one after the other.
+    security.pam.services.quickshell-lock.fprintAuth = false;
+
     # XDG portal for screen sharing, file picking, etc.
     xdg.portal = {
       enable = true;

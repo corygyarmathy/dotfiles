@@ -48,6 +48,7 @@ in
       textSmall = geometry.text.small;
       textDetail = geometry.text.detail;
       textBody = geometry.text.body;
+      textClock = geometry.text.clock;
     }
     ++ lib.mapAttrsToList (property "string") {
       mono = fonts.monospace;

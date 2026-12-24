@@ -62,6 +62,9 @@ hl.config({
 
 	misc = {
 		force_default_wallpaper = 0,
+		-- A lock screen that dies leaves the session locked, and without this
+		-- nothing could take over from it and ask for the password.
+		allow_session_lock_restore = true,
 	},
 
 	xwayland = {

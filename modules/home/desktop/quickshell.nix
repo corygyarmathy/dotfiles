@@ -20,6 +20,10 @@ let
     cp -r ${../../../configs/quickshell} $out
     chmod -R u+w $out
     install -Dm444 ${theme} $out/theme/Theme.qml
+    # Blurred and small, because the lock screen has to appear at once and
+    # reading the full wallpaper takes longer than everything else it does.
+    ${lib.getExe pkgs.imagemagick} ${osConfig.stylix.image} \
+      -resize 640x -blur 0x6 -modulate 45 $out/lock/background.jpg
   '';
 
   held-modifiers = pkgs.held-modifiers or (pkgs.callPackage ../../../packages/held-modifiers { });
