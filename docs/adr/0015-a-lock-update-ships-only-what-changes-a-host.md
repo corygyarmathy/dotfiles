@@ -18,7 +18,7 @@ Comparing store paths does not answer it either. The updated build comes from a 
 
 ## Decision
 
-A lock update opens a pull request when the content of something a host runs or reads has changed, and not because an input moved. A package version or size change always counts. Otherwise the files that differ between the two builds are compared with store hashes and revisions blanked out, ignoring documentation, caches derived from store paths, and the source of nixpkgs and of this repository.
+A lock update opens a pull request when the content of something a host runs or reads has changed, and not because an input moved. The files that differ between the two builds are compared with store hashes and revisions blanked out, ignoring documentation, caches derived from store paths, and the source of nixpkgs and of this repository.
 
 Whatever is not known to be noise counts as a change. The list of noise is in `closure-changes.py`.
 
@@ -27,11 +27,12 @@ Whatever is not known to be noise counts as a change. The list of noise is in `c
 **Positive**
 
 - A module fix reaches the hosts the night it lands, whether or not a package moves with it.
-- A pull request and a deployment mean that something changed, and the commit says what.
+- A pull request and a deployment mean that something changed, and the commit says what: the packages that moved or, where none did, the files.
 
 **Negative**
 
-- `flake.lock` on `master` can trail upstream while nothing changes, and so can the nixpkgs revision a host reports.
+- `flake.lock` on `master` can trail upstream while nothing changes, and so can the nixpkgs revision a host reports and the one its flake registry gives `nix run nixpkgs#...`.
+- When a package moves on a host, the commit does not list the configuration files that changed beside it.
 - New kinds of noise will open needless pull requests until they are added to the list.
 
 ## Alternatives considered

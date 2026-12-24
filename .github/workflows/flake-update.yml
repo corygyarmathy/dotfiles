@@ -205,13 +205,15 @@ jobs:
           delta="$(NO_COLOR=1 nix store diff-closures "$before" "$after" \
             | sed $'s/\x1b\\[[0-9;]*m//g')"
 
-          # The system's version label and nixpkgs' source move with every
-          # nixpkgs update. With nothing else listed, no package moved, so ask
-          # whether the content of any file did.
-          if [ -z "$(sed -E '/^(nixos-system-|source:)/d' <<<"$delta")" ]; then
-            nix path-info -r "$before" > before.paths
-            nix path-info -r "$after" > after.paths
-            delta="$(.github/workflows/closure-changes.py before.paths after.paths "$GITHUB_SHA")"
+          # The content of the files decides whether anything changed;
+          # diff-closures only describes it, more briefly, when a package moved.
+          # The system's version label, nixpkgs' source and home-manager's manual
+          # move with their inputs, so those lines alone describe nothing.
+          nix path-info -r "$before" > before.paths
+          nix path-info -r "$after" > after.paths
+          changed="$(.github/workflows/closure-changes.py before.paths after.paths "$GITHUB_SHA")"
+          if [ -z "$changed" ] || [ -z "$(sed -E '/^(nixos-system-|source:|home-configuration-reference)/d' <<<"$delta")" ]; then
+            delta="$changed"
           fi
           printf '%s' "$delta" > "diff-${{ matrix.host }}.txt"
 
@@ -302,7 +304,7 @@ jobs:
           commit-message: |
             build(nix): update flake.lock
 
-            What changed on each host:
+            Per-host package changes, or changed files where no package moved:
 
             ${{ steps.summary.outputs.summary }}
           body: |
