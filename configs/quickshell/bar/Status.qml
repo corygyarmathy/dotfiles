@@ -13,7 +13,7 @@ Column {
 
   function iconFor(panel: string): Item {
     return {
-      controls: controls,
+      display: display,
       network: network,
       bluetooth: bluetooth,
       // Without a battery there is no icon, but the keybind still works.
@@ -28,13 +28,32 @@ Column {
     onClicked: Panels.toggle(panel, root.output, false)
   }
 
-  PanelIcon {
-    id: controls
+  // These two are switches and not panels. They stay on the bar when off, so
+  // that one click is enough, and change shape as well as colour when on, so
+  // that neither is left on unnoticed.
+  BarIcon {
+    icon: Modes.doNotDisturb.on ? "\u{F009B}" : "\u{F009A}" // bell-off, bell
+    tone: Modes.doNotDisturb.on ? Theme.accent : Modes.doNotDisturb.available ? Theme.fgSecondary : Theme.fgMuted
+    tip: `Do not disturb: ${!Modes.doNotDisturb.available ? "unavailable" : Modes.doNotDisturb.on ? "on, notifications are held back" : "off"}`
+    hint: "Click to toggle, Super+N"
+    onClicked: Modes.doNotDisturb.toggle()
+  }
 
-    panel: "controls"
-    icon: "\u{F062E}" // tune
-    tip: "Controls"
-    hint: "Brightness and modes, Super+Shift+S"
+  BarIcon {
+    icon: Modes.stayAwake ? "\u{F0176}" : "\u{F06CA}" // coffee, coffee-outline
+    tone: Modes.stayAwake ? Theme.accent : Theme.fgSecondary
+    tip: `Stay awake: ${Modes.stayAwake ? "on, the screen will not lock or sleep by itself" : "off"}`
+    hint: "Click to toggle"
+    onClicked: Modes.stayAwake = !Modes.stayAwake
+  }
+
+  PanelIcon {
+    id: display
+
+    panel: "display"
+    icon: "\u{F00DF}" // brightness-6
+    tip: "Display"
+    hint: "Brightness and night light, Super+Shift+S"
   }
 
   PanelIcon {

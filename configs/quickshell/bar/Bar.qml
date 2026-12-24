@@ -113,11 +113,11 @@ PanelWindow {
   }
 
   PanelLoader {
-    panel: "controls"
+    panel: "display"
 
-    ControlsPanel {
+    DisplayPanel {
       host: bar
-      icon: status.iconFor("controls")
+      icon: status.iconFor("display")
     }
   }
 

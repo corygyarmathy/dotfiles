@@ -38,7 +38,6 @@ hl.bind(mod .. " + CTRL + D", hl.dsp.global("anomaly.hex:capture")) -- Annotate
 hl.bind(mod .. " + escape", hl.dsp.exec_cmd("power-menu"))
 hl.bind(mod .. " + SHIFT + V", hl.dsp.exec_cmd("clipboard-menu"))
 hl.bind(mod .. " + slash", hl.dsp.exec_cmd("keybind-sheet"))
-hl.bind(mod .. " + N", hl.dsp.exec_cmd("dunstctl set-paused toggle"))
 
 ---------------------------------------------------------------------------
 -- Window management

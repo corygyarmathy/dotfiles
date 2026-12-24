@@ -2,17 +2,16 @@ import QtQuick
 import qs.services
 import qs.widgets
 
-// The settings that have no icon of their own on the bar.
 Panel {
-  panel: "controls"
+  panel: "display"
 
-  // Nothing announces changes to these, so ask while they are being looked at.
+  // Nothing announces a change to this, so ask while it is being looked at.
   Timer {
     interval: 5000
     running: true
     repeat: true
     triggeredOnStart: true
-    onTriggered: Modes.refresh()
+    onTriggered: Modes.night.refresh()
   }
 
   Component.onCompleted: Brightness.refresh()
@@ -45,21 +44,6 @@ Panel {
       on: Modes.night.on
       available: Modes.night.available
       onClicked: Modes.night.toggle()
-    }
-
-    SwitchRow {
-      icon: "\u{F0176}" // coffee
-      label: "Stay awake"
-      on: Modes.stayAwake
-      onClicked: Modes.stayAwake = !Modes.stayAwake
-    }
-
-    SwitchRow {
-      icon: "\u{F009B}" // bell-off
-      label: "Do not disturb"
-      on: Modes.doNotDisturb.on
-      available: Modes.doNotDisturb.available
-      onClicked: Modes.doNotDisturb.toggle()
     }
   }
 }

@@ -37,8 +37,9 @@ Vertical, 40px, on the left edge of every output. Groups are separated by gaps. 
 
 - _Navigation:_ the workspaces on that output as digits, then the active project.
 - _Attention, empty when all is well:_ failed units, a pending upgrade, and CPU, memory, disk or temperature only past a threshold, with the number.
-- _State, only while true:_ held modifiers, media, microphone or screen in use, then active modes (do not disturb, stay awake, night light, muted microphone), then the tray. Clicking a mode's icon turns it off.
-- _System:_ system, controls, network, bluetooth, audio, battery with its percentage, clock, power. The clock is `HH` over `MM`, with the weekday and day number beneath.
+- _State, only while true:_ held modifiers, media, microphone or screen in use, then active modes (night light, muted microphone), then the tray. Clicking a mode's icon turns it off.
+- _Switches:_ do not disturb and stay awake. They are always there, so one click turns them on or off, and they change shape and colour when on, because a forgotten do not disturb costs a day of notifications.
+- _System:_ system, display, network, bluetooth, audio, battery with its percentage, clock, power. The clock is `HH` over `MM`, with the weekday and day number beneath.
 
 The system icon is permanent. It is the way into the system panel, not a reading, and its appearance does not change; problems appear in the attention group. Tooltips name an icon, its state and its keybind. Telemetry numbers live only in the system panel.
 
@@ -56,7 +57,7 @@ Panels are fused to the bar at the height of the icon that opened them, with the
 | Bluetooth                  | the bluetooth icon                    | `Super+Shift+B` |
 | Audio                      | the audio icon                        | `Super+Shift+A` |
 | Battery                    | the battery icon                      | `Super+Shift+E` |
-| Controls                   | the controls icon                     | `Super+Shift+S` |
+| Display                    | the display icon                      | `Super+Shift+S` |
 | System                     | the system icon or any attention icon | `Super+I`       |
 | Calendar and notifications | the clock                             | `Super+M`       |
 | Session                    | the power icon                        | `Super+Escape`  |
@@ -67,7 +68,7 @@ Panels are fused to the bar at the height of the icon that opened them, with the
 - **Bluetooth:** its switch, the paired devices, and a way to pair another.
 - **Audio:** volume and outputs, then the microphone switch and inputs, then the mixer.
 - **Battery:** charge and time left, then the power profile.
-- **Controls:** what has no icon of its own, which is the brightness of each display, night light, stay awake and do not disturb.
+- **Display:** the brightness of each display, and night light.
 
 **System** shows failed units with their journal, upgrade status, and telemetry with thresholds marked. **Calendar and notifications** shows a month, the notification history and a do-not-disturb toggle. **Session** offers lock, log out, suspend, reboot and power off, without a confirmation dialog, because opening the panel was the first deliberate step.
 
