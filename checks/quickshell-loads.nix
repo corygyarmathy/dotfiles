@@ -50,24 +50,37 @@ pkgs.runCommand "check-quickshell-loads"
     [ -S "$XDG_RUNTIME_DIR/wayland-1" ] || { cat sway.log >&2; fail "sway did not start"; }
     export WAYLAND_DISPLAY=wayland-1 QT_QPA_PLATFORM=wayland
 
+    # Panels are only created when they open, so open each of them as well.
     loads() { # loads <config dir>
-      timeout 10 qs --no-color --path "$1" >qs.log 2>&1 || true
-      grep -q 'Configuration Loaded' qs.log \
-        && ! grep -qE 'WARN scene|ReferenceError|TypeError' qs.log
+      qs --no-color --path "$1" >qs.log 2>&1 &
+      qs=$!
+      for _ in $(seq 100); do
+        grep -q 'Configuration Loaded' qs.log && break
+        kill -0 $qs 2>/dev/null || return 1
+        sleep 0.1
+      done
+      for section in wifi bluetooth audio microphone power; do
+        qs ipc --path "$1" call panels quickSettings $section >>qs.log 2>&1 || return 1
+        sleep 1
+      done
+      kill $qs
+      wait $qs || true
+      ! grep -qE 'WARN scene|ReferenceError|TypeError' qs.log
     }
 
     loads ${quickshell.configs.desktop} || { cat qs.log >&2; fail "the config does not load cleanly"; }
 
-    broken() { # broken <label> <line to add inside ShellRoot>
+    broken() { # broken <label> <file> <line to add inside its root>
       rm -rf broken
       cp -r ${quickshell.configs.desktop} broken
       chmod -R u+w broken
-      sed -i "s/^ShellRoot {/&\n  $2/" broken/shell.qml
-      ! cmp -s broken/shell.qml ${quickshell.configs.desktop}/shell.qml || fail "$1: nothing was broken"
+      sed -i "0,/^[A-Z][A-Za-z]* {/s//&\n  $3/" "broken/$2"
+      ! cmp -s "broken/$2" "${quickshell.configs.desktop}/$2" || fail "$1: nothing was broken"
       ! loads broken || { cat qs.log >&2; fail "$1 was not caught"; }
     }
-    broken "a syntax error" "property int broken: {"
-    broken "a binding that throws" "property int broken: doesNotExist"
+    broken "a syntax error" shell.qml "property int broken: {"
+    broken "a binding that throws" shell.qml "property int broken: doesNotExist"
+    broken "a panel that throws" panels/QuickSettings.qml "property int broken: doesNotExist"
 
     kill $sway
     touch $out

@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Services.SystemTray
 import qs.theme
+import qs.widgets
 
 // The tray, or one icon that opens it when the bar is too short to hold it.
 Column {
@@ -32,12 +33,9 @@ Column {
     radius: Theme.radiusChip
     color: popup.visible || mouse.containsMouse ? Theme.bgHover : "transparent"
 
-    Text {
+    Glyph {
       anchors.centerIn: parent
       text: "\u{F01D8}" // dots-horizontal
-      color: Theme.fgSecondary
-      font.family: Theme.mono
-      font.pixelSize: Theme.icon
     }
 
     MouseArea {

@@ -33,16 +33,12 @@ hl.bind(mod .. " + CTRL + D", hl.dsp.global("anomaly.hex:capture")) -- Annotate
 ---------------------------------------------------------------------------
 -- Every menu is keybound *and* reachable from the bar (ADR 0012's rule 2 in one
 -- sentence). These are the keyboard half; the pointer half lives on the bar
--- modules. The network, bluetooth and audio menus take SHIFT + the first letter
--- of the domain, which keeps the plain letters for their applications (B =
--- firefox, W = window picker, A = togglesplit).
+-- modules. Binds that depend on which desktop shell is running are in
+-- shell-binds.lua.
 hl.bind(mod .. " + escape", hl.dsp.exec_cmd("power-menu"))
 hl.bind(mod .. " + SHIFT + V", hl.dsp.exec_cmd("clipboard-menu"))
 hl.bind(mod .. " + slash", hl.dsp.exec_cmd("keybind-sheet"))
 hl.bind(mod .. " + N", hl.dsp.exec_cmd("dunstctl set-paused toggle"))
-hl.bind(mod .. " + SHIFT + W", hl.dsp.exec_cmd("network-menu"))
-hl.bind(mod .. " + SHIFT + B", hl.dsp.exec_cmd("bluetooth-menu"))
-hl.bind(mod .. " + SHIFT + A", hl.dsp.exec_cmd("audio-menu"))
 
 ---------------------------------------------------------------------------
 -- Window management

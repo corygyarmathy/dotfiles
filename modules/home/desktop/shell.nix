@@ -29,6 +29,10 @@ in
         modifiers.enable = classic;
       };
       auto-upgrade-desktop.enable = classic;
+
+      network-menu.enable = classic;
+      bluetooth-menu.enable = classic;
+      audio-menu.enable = classic;
     };
   };
 }

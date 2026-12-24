@@ -40,9 +40,6 @@
     # The desktop's surfaces, one toggle each. The menus all go through
     # rofi-menu.
     power-menu.enable = true;
-    network-menu.enable = true;
-    bluetooth-menu.enable = true;
-    audio-menu.enable = true;
     clipboard.enable = true;
     keybind-sheet.enable = true;
     swayosd.enable = true;

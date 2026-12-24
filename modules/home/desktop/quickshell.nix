@@ -12,7 +12,7 @@ let
   theme = pkgs.writeText "Theme.qml" (
     import ../../../lib/quickshell-theme.nix {
       inherit lib;
-      fonts.monospace = osConfig.stylix.fonts.monospace.name;
+      fonts = lib.mapAttrs (_: font: font.name) { inherit (osConfig.stylix.fonts) monospace sansSerif; };
     }
   );
 
@@ -20,6 +20,13 @@ let
     cp -r ${../../../configs/quickshell} $out
     chmod -R u+w $out
     install -Dm444 ${theme} $out/theme/Theme.qml
+  '';
+
+  # Only the pairing window. The whole package would also bring its applet,
+  # which starts itself.
+  blueman-manager = pkgs.runCommand "blueman-manager" { } ''
+    mkdir -p $out/bin
+    ln -s ${pkgs.blueman}/bin/blueman-manager $out/bin/
   '';
 in
 {
@@ -35,6 +42,8 @@ in
         target = "graphical-session.target";
       };
     };
+
+    home.packages = [ blueman-manager ];
 
     systemd.user.services.quickshell.Unit = {
       PartOf = [ "graphical-session.target" ];
