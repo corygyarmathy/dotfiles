@@ -39,6 +39,10 @@ AdGuard (secondary), its own Prometheus + Alertmanager pair.
 
 - Criticals: ntfy push, urgent (phone buzzes) + email archive.
 - Warnings: ntfy push, silent, muted 22:00-07:00 AWST + email archive.
+- `AlertPushFailing`: email only, since push is what is broken.
+- Info: email only.
+- Each host pushes through its own `alertmanager-ntfy` bridge to the one ntfy
+  server on homelab01, and sends email straight to Proton.
 - Inhibition: a host that stops answering suppresses its own child alerts;
   a downed tunnel suppresses probe failures; pool-level ZFS failures suppress
   their per-symptom alerts. If you see one of these root causes fire alone,

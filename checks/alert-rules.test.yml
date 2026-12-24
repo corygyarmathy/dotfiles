@@ -365,6 +365,67 @@ tests:
         alertname: HostUnreachableFromOutside
         exp_alerts: [ ]
 
+  # AlertPushFailing, at the counter's real cadence: one step per failed flush,
+  # ten minutes apart. homelab01's lane stays broken while the reason changes
+  # under it, so neither reason alone reaches two failures in a window;
+  # homelab02 fails one flush and recovers.
+  - interval: 1m
+    input_series:
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager",instance="homelab01",integration="webhook",reason="serverError"}'
+        values: "0x9 1x19 2x30"
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager",instance="homelab01",integration="webhook",reason="contextDeadlineExceeded"}'
+        values: "0x19 1x19 2x20"
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager",instance="homelab02",integration="webhook",reason="serverError"}'
+        values: "0x9 1x50"
+      - series: 'alertmanager_notifications_failed_total{job="alertmanager",instance="homelab02",integration="webhook",reason="contextDeadlineExceeded"}'
+        values: "0x60"
+
+    alert_rule_test:
+      # One failed flush each: not yet a broken lane.
+      - eval_time: 15m
+        alertname: AlertPushFailing
+        exp_alerts: [ ]
+      - eval_time: 22m
+        alertname: AlertPushFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: homelab01
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/alerting#alertpushfailing"
+              summary: "Push notifications from homelab01 are failing"
+              description: "Alertmanager on homelab01 has repeatedly failed to deliver to the ntfy bridge, so alerts are reaching email only. Check the bridge (journalctl -u alertmanager-ntfy) and the ntfy server on homelab01 (systemctl status ntfy-sh)."
+      - eval_time: 29m
+        alertname: AlertPushFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: homelab01
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/alerting#alertpushfailing"
+              summary: "Push notifications from homelab01 are failing"
+              description: "Alertmanager on homelab01 has repeatedly failed to deliver to the ntfy bridge, so alerts are reaching email only. Check the bridge (journalctl -u alertmanager-ntfy) and the ntfy server on homelab01 (systemctl status ntfy-sh)."
+      - eval_time: 39m
+        alertname: AlertPushFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: homelab01
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/alerting#alertpushfailing"
+              summary: "Push notifications from homelab01 are failing"
+              description: "Alertmanager on homelab01 has repeatedly failed to deliver to the ntfy bridge, so alerts are reaching email only. Check the bridge (journalctl -u alertmanager-ntfy) and the ntfy server on homelab01 (systemctl status ntfy-sh)."
+      - eval_time: 45m
+        alertname: AlertPushFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: homelab01
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/alerting#alertpushfailing"
+              summary: "Push notifications from homelab01 are failing"
+              description: "Alertmanager on homelab01 has repeatedly failed to deliver to the ntfy bridge, so alerts are reaching email only. Check the bridge (journalctl -u alertmanager-ntfy) and the ntfy server on homelab01 (systemctl status ntfy-sh)."
+
   # HighDriveTemperature, against the series smartctl_exporter really emits:
   # an NVMe drive reports its rated limits as further temperature_type series
   # of the same metric. Comparing those constants against a fixed number fired
