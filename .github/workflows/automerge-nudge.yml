@@ -10,6 +10,9 @@ name: automerge-nudge
 #
 # FLAKE_UPDATE_TOKEN, not GITHUB_TOKEN: GitHub starts no workflow for a push
 # made with GITHUB_TOKEN, so `nixos ci` would never run on the rebased head.
+#
+# The events below are also listed in the repository's `automerge-nudge-events`
+# Actions policy. Add a new one there too, or GitHub blocks it: see README.md.
 
 on:
   push:
