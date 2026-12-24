@@ -7,6 +7,7 @@
   "alert-rules-unit",
   "alertmanager-config",
   "auto-upgrade-build-gate",
+  "automerge-nudge",
   "bless-boot-guard",
   "ci-already-tested",
   "ci-nix-build",
