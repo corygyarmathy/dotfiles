@@ -10,7 +10,9 @@ Prints one line per changed store path, or nothing.
 Store paths cannot be compared directly. The build at the updated lock comes
 from a modified checkout, so its recorded revision differs, and with it the
 hash of everything that refers to it. So this compares the files inside the
-paths that differ, with hashes and revisions blanked out.
+paths that differ, with hashes and revisions blanked out. The hash of a path in
+both closures is kept: that path did not change, so referring to it instead of
+another of the same name is a change.
 
 Anything not listed here as noise counts as a change. A wrong "changed" costs a
 pull request; a wrong "unchanged" keeps an update from the hosts.
@@ -21,7 +23,7 @@ import re
 import sys
 from collections import defaultdict
 
-HASH = re.compile(rb"/nix/store/[0-9a-z]{32}-")
+HASH = re.compile(rb"/nix/store/([0-9a-z]{32})-")
 # Documentation, and fontconfig caches, which are named after store paths.
 NOISE = re.compile(
     r"(^|/)share/(man|doc|info)(/|$)|(^|/)[0-9a-f]{32}-[^/]+\.cache-[0-9]+$"
@@ -29,9 +31,19 @@ NOISE = re.compile(
 MAX_LINES = 40
 
 
-def is_nixpkgs(path):
-    """Every host carries nixpkgs' source for its flake registry."""
-    return os.path.exists(f"{path}/pkgs/top-level/all-packages.nix")
+def is_ignored_source(path):
+    """Nixpkgs' source, carried for the flake registry, or this repository's.
+
+    Both builds come from one commit, so this repository's source differs only
+    by the lock and the package hashes refreshed against it.
+    """
+    return any(
+        os.path.exists(f"{path}/{marker}")
+        for marker in (
+            "pkgs/top-level/all-packages.nix",
+            ".github/workflows/closure-changes.py",
+        )
+    )
 
 
 class Closure:
@@ -40,6 +52,7 @@ class Closure:
             self.paths = set(lines.read().split())
         if not self.paths:
             sys.exit(f"{listing} lists no store paths")
+        self.shared = set()  # Hashes of the paths in both closures.
 
         noise = [re.escape(revision) + "(-dirty)?"]
         # A system is named nixos-system-<host>-<release>.<date>.<revision>,
@@ -50,7 +63,10 @@ class Closure:
         self.revisions = re.compile("|".join(noise).encode())
 
     def blank(self, data):
-        return self.revisions.sub(b"REVISION", HASH.sub(b"/nix/store/HASH-", data))
+        def blank_hash(match):
+            return match[0] if match[1] in self.shared else b"/nix/store/HASH-"
+
+        return self.revisions.sub(b"REVISION", HASH.sub(blank_hash, data))
 
     def by_name(self, paths):
         names = defaultdict(list)
@@ -69,7 +85,10 @@ class Closure:
             if os.path.islink(path):
                 found[name] = ("link", self.blank(os.fsencode(os.readlink(path))))
             elif os.path.isdir(path):
-                for entry in os.listdir(path):
+                entries = os.listdir(path)
+                if not entries:
+                    found[name] = ("directory", b"")
+                for entry in entries:
                     visit(f"{path}/{entry}", f"{name}/{entry}" if name else entry)
             else:
                 with open(path, "rb") as file:
@@ -77,19 +96,18 @@ class Closure:
                     found[name] = (kind, self.blank(file.read()))
 
         visit(root, "")
-        # This repository's source is in the closure, and holds the lock.
-        if os.path.basename(root)[33:] == "source":
-            found.pop("flake.lock", None)
         return found
 
 
 def changes(before, after):
+    shared = {os.path.basename(p)[:32].encode() for p in before.paths & after.paths}
+    before.shared = after.shared = shared
     old = before.by_name(before.paths - after.paths)
     new = after.by_name(after.paths - before.paths)
 
     for name in sorted(old.keys() | new.keys()):
-        was = [before.files(p) for p in old[name] if not is_nixpkgs(p)]
-        now = [after.files(p) for p in new[name] if not is_nixpkgs(p)]
+        was = [before.files(p) for p in old[name] if not is_ignored_source(p)]
+        now = [after.files(p) for p in new[name] if not is_ignored_source(p)]
         # Several paths can share a name, so set aside the ones that match.
         for files in list(was):
             if files in now:
