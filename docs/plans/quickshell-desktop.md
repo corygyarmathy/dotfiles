@@ -17,7 +17,7 @@ The cost is a bespoke shell on a pre-1.0 framework. See _Risks_.
 - **Show what is true now.** Active states and problems are visible on the bar without interaction. Normal readings are one step away. Nothing is hidden merely to look tidy.
 - **Scope test.** A feature goes in only if it needs the shell core, extends something that exists, fits the existing stack, and has someone to maintain it in a year. "Another shell has it" is not a reason.
 - **Ownership.** Quickshell owns every surface outside an application. Hyprland owns window geometry, hypridle owns idle timing and logind events, and `lib/kanagawa-wave.nix` owns colour.
-- **Keyboard and pointer both.** Every panel has a keybind (`qs ipc call <target> <function>`) and a click target.
+- **Keyboard and pointer both.** Every panel has a keybind and a click target. Hyprland signals the shell directly through its global shortcuts, because starting `qs ipc` for each key press takes longer than showing the result.
 - **No motion.** No `Behavior` or animation blocks. Only a change the system makes on its own schedule may be gradual.
 - **Nothing takes focus uninvited.** Popups, the OSD and the modifier indicator never take focus or input.
 
@@ -88,7 +88,7 @@ Centred. By default it searches apps and evaluates arithmetic; a prefix switches
 | `>`    | session and shell actions |                 |
 | `/`    | lists the prefixes        |                 |
 
-Nested choices rewrite the query and keep the launcher open. Applications and projects that are chosen most come first, and open windows are listed with the previous one first, so that `Super+W` and Enter goes back to it. Applications start through Hyprland, so that they do not belong to the shell and close when it restarts. There is no dmenu-style entry point, because no script needs one: the screenshot tool asked its one question through rofi, and a button on its notification replaces that.
+The window is kept while hidden, and its rows are reused, because making them takes longer than showing them. Nested choices rewrite the query and keep the launcher open. Applications and projects that are chosen most come first, and open windows are listed with the previous one first, so that `Super+W` and Enter goes back to it. Applications start through Hyprland, so that they do not belong to the shell and close when it restarts. There is no dmenu-style entry point, because no script needs one: the screenshot tool asked its one question through rofi, and a button on its notification replaces that.
 
 ### Lock, idle and night light
 

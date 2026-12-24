@@ -3,7 +3,6 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Io
 
 // Which panel is open, and on which output. One panel is open at a time.
 Singleton {
@@ -39,17 +38,5 @@ Singleton {
 
   function focusedOutput(): string {
     return Hyprland.focusedMonitor?.name ?? Quickshell.screens[0]?.name ?? "";
-  }
-
-  IpcHandler {
-    target: "panels"
-
-    function toggle(panel: string): void {
-      root.toggle(panel, root.focusedOutput(), true);
-    }
-
-    function close(): void {
-      root.close();
-    }
   }
 }

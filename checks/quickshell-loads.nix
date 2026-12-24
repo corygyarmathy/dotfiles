@@ -71,8 +71,13 @@ pkgs.runCommand "check-quickshell-loads"
     dbus=$!
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 
-    # Panels are only created when they open, so open each of them as well.
-    # The same goes for the volume display and popups, and the calendar then lists the notification.
+    # Hyprland ignores a bind to a name that the shell does not have.
+    shortcuts=$(grep -o 'global("desktop:[^"]*' ${../configs/hypr/shell-binds-quickshell.lua} | cut -d: -f2)
+    [ -n "$shortcuts" ] || fail "no shortcuts found"
+
+    # Panels are only created when they open, so open each of them as well. The
+    # same goes for the volume display and popups, and the calendar then lists
+    # the notification.
     loads() { # loads <config dir>
       qs --no-color --path "$1" >qs.log 2>&1 &
       qs=$!
@@ -84,15 +89,13 @@ pkgs.runCommand "check-quickshell-loads"
       timeout 10 notify-send --action=open=Open --hint=int:value:40 \
         --urgency=critical summary "<b>body</b>" >notify.log 2>&1 &
       sleep 1
-      qs ipc --path "$1" call keys mute >>qs.log 2>&1 || return 1
-      for panel in network bluetooth audio battery display calendar system session; do
-        qs ipc --path "$1" call panels toggle $panel >>qs.log 2>&1 || return 1
-        sleep 1
-      done
-      # A list that nothing answers here is empty, which is worth opening too.
-      for mode in apps windows clipboard projects keybinds actions modes; do
-        qs ipc --path "$1" call launcher toggle $mode >>qs.log 2>&1 || return 1
-        sleep 0.5
+      # Everything a key is bound to, which opens every panel and launcher mode.
+      for name in $shortcuts; do
+        [ "$(qs ipc --path "$1" call shortcuts press "$name" 2>>qs.log)" = ok ] || {
+          echo "shortcut $name does not work" >>qs.log
+          return 1
+        }
+        sleep 0.7
       done
       kill $qs
       wait $qs || true

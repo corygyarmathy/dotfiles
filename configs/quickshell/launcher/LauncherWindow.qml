@@ -7,13 +7,15 @@ import qs.services
 import qs.theme
 import qs.widgets
 
-// Always the same size, so that nothing moves while typing.
+// Always the same size, so that nothing moves while typing. It is kept while
+// hidden, because making it takes longer than showing it.
 PanelWindow {
   id: root
 
   readonly property int rows: 12
   readonly property real rowHeight: Theme.space * 4
 
+  visible: Launcher.open
   screen: Quickshell.screens.find(s => s.name === Panels.output) ?? null
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
@@ -25,7 +27,7 @@ PanelWindow {
   implicitHeight: input.height + rows * rowHeight + 3 * Theme.spaceLoose
 
   HyprlandFocusGrab {
-    active: true
+    active: Launcher.open
     windows: [root]
     onCleared: {
       if (Launcher.open)
@@ -123,7 +125,7 @@ PanelWindow {
           else if (event.key === Qt.Key_Escape)
             Panels.close();
           else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-            list.choose(list.currentIndex);
+            list.choose(list.current);
           else
             return;
           event.accepted = true;
@@ -149,14 +151,15 @@ PanelWindow {
       }
     }
 
-    ListView {
+    // The rows are fixed and scrolling changes what they show. Making new ones
+    // for every key typed would take longer than finding the results.
+    Column {
       id: list
 
-      model: Launcher.results
-      clip: true
-      boundsBehavior: Flickable.StopAtBounds
-      highlightMoveDuration: 0
-      highlightResizeDuration: 0
+      readonly property int count: Launcher.results.length
+      property int current: 0
+      // The result in the first row.
+      property int first: 0
 
       anchors {
         top: input.bottom
@@ -167,17 +170,29 @@ PanelWindow {
       }
 
       // What was typed decides the first row, whatever was selected before.
-      onModelChanged: {
-        currentIndex = Launcher.results.length > 0 ? 0 : -1;
-        positionViewAtBeginning();
+      Connections {
+        target: Launcher
+
+        function onResultsChanged(): void {
+          list.current = 0;
+          list.first = 0;
+        }
+      }
+
+      function scroll(to: int): void {
+        first = Math.max(0, Math.min(count - root.rows, to));
       }
 
       function move(by: int): void {
         if (count === 0)
           return;
         // One step past an end goes to the other end, and a page stops there.
-        const to = currentIndex + by;
-        currentIndex = Math.abs(by) === 1 ? (to + count) % count : Math.max(0, Math.min(count - 1, to));
+        const to = current + by;
+        current = Math.abs(by) === 1 ? (to + count) % count : Math.max(0, Math.min(count - 1, to));
+        if (current < first)
+          scroll(current);
+        else if (current >= first + root.rows)
+          scroll(current - root.rows + 1);
       }
 
       function choose(index: int): void {
@@ -186,84 +201,95 @@ PanelWindow {
           Launcher.choose(item);
       }
 
-      delegate: Rectangle {
-        id: row
+      WheelHandler {
+        onWheel: event => list.scroll(list.first + (event.angleDelta.y > 0 ? -3 : 3))
+      }
 
-        required property var modelData
-        required property int index
+      Repeater {
+        model: root.rows
 
-        width: list.width
-        height: root.rowHeight
-        radius: Theme.radiusChip
-        color: ListView.isCurrentItem ? Theme.bgHover : mouse.containsMouse ? Theme.bgRaised : "transparent"
+        Rectangle {
+          id: row
 
-        Item {
-          id: picture
+          required property int index
+          readonly property int at: list.first + index
+          readonly property var item: Launcher.results[at] ?? null
 
-          x: Theme.space
-          width: Theme.space * 3
-          height: parent.height
+          width: list.width
+          height: root.rowHeight
+          radius: Theme.radiusChip
+          color: !item ? "transparent" : at === list.current ? Theme.bgHover : mouse.containsMouse ? Theme.bgRaised : "transparent"
 
-          IconImage {
-            anchors.centerIn: parent
-            visible: source.toString() !== ""
-            implicitSize: Theme.space * 3
-            source: row.modelData.image ?? ""
+          Item {
+            id: picture
+
+            x: Theme.space
+            width: Theme.space * 3
+            height: parent.height
+
+            IconImage {
+                anchors.centerIn: parent
+              implicitSize: Theme.space * 3
+              source: row.item?.image ?? ""
+              // The names do not wait for the pictures.
+              asynchronous: true
+            }
+
+            Glyph {
+              anchors.centerIn: parent
+              visible: !row.item?.image
+              text: row.item?.icon ?? ""
+            }
           }
 
-          Glyph {
-            anchors.centerIn: parent
-            visible: !row.modelData.image
-            text: row.modelData.icon
+          Label {
+            id: name
+
+            width: Math.min(implicitWidth, detail.x - x - Theme.space)
+            height: parent.height
+            text: row.item?.label ?? ""
+            font.pixelSize: Theme.textBody
+            anchors.left: picture.right
+            anchors.leftMargin: Theme.space
           }
-        }
 
-        Label {
-          id: name
+          Label {
+            height: parent.height
+            text: row.item?.note ?? ""
+            color: Theme.fgSecondary
 
-          width: Math.min(implicitWidth, detail.x - x - Theme.space)
-          height: parent.height
-          text: row.modelData.label
-          font.pixelSize: Theme.textBody
-          anchors.left: picture.right
-          anchors.leftMargin: Theme.space
-        }
-
-        Label {
-          height: parent.height
-          text: row.modelData.note ?? ""
-          color: Theme.fgSecondary
-
-          anchors {
-            left: name.right
-            leftMargin: Theme.space
-            right: detail.left
-            rightMargin: Theme.space
+            anchors {
+              left: name.right
+              leftMargin: Theme.space
+              right: detail.left
+              rightMargin: Theme.space
+            }
           }
-        }
 
-        Label {
-          id: detail
+          Label {
+            id: detail
 
-          height: parent.height
-          text: row.modelData.detail ?? ""
-          color: Theme.fgSecondary
-          anchors.right: parent.right
-          anchors.rightMargin: Theme.space
-        }
+            height: parent.height
+            text: row.item?.detail ?? ""
+            color: Theme.fgSecondary
+            anchors.right: parent.right
+            anchors.rightMargin: Theme.space
+          }
 
-        MouseArea {
-          id: mouse
+          MouseArea {
+            id: mouse
 
-          anchors.fill: parent
-          hoverEnabled: true
-          onClicked: list.choose(row.index)
+            anchors.fill: parent
+            hoverEnabled: true
+            onClicked: list.choose(row.at)
+          }
         }
       }
     }
 
     Label {
-      visible: list.count === 0
+      // Not while a list is still being read.
+      visible: list.count === 0 && Launcher.words !== ""
       anchors.centerIn: list
       text: "Nothing found"
       color: Theme.fgSecondary

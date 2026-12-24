@@ -2,7 +2,6 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 
 // The volume and brightness keys, and what is shown when one is pressed.
 Singleton {
@@ -35,40 +34,20 @@ Singleton {
     show("brightness");
   }
 
+  function toggleMute(): void {
+    Audio.toggleMute();
+    show("volume");
+  }
+
+  function toggleMicrophone(): void {
+    Audio.toggleMic();
+    show("microphone");
+  }
+
   Timer {
     id: timer
 
     interval: 1500
     onTriggered: root.subject = ""
-  }
-
-  IpcHandler {
-    target: "keys"
-
-    function volumeUp(): void {
-      root.changeVolume(5);
-    }
-
-    function volumeDown(): void {
-      root.changeVolume(-5);
-    }
-
-    function mute(): void {
-      Audio.toggleMute();
-      root.show("volume");
-    }
-
-    function muteMicrophone(): void {
-      Audio.toggleMic();
-      root.show("microphone");
-    }
-
-    function brightnessUp(): void {
-      root.changeBrightness(5);
-    }
-
-    function brightnessDown(): void {
-      root.changeBrightness(-5);
-    }
   }
 }
