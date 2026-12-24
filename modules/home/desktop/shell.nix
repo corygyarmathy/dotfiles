@@ -36,6 +36,8 @@ in
 
       dunst.enable = classic;
       dnd.enable = classic;
+
+      swayosd.enable = classic;
     };
 
     # With none, notifications are lost without a word. With two, whichever
