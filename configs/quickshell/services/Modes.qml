@@ -2,6 +2,7 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
 Singleton {
   id: root
@@ -11,9 +12,21 @@ Singleton {
   // Each bar holds an idle inhibitor that follows this.
   property bool stayAwake: false
 
-  function refresh(): void {
-    night.refresh();
-    doNotDisturb.refresh();
+  IpcHandler {
+    target: "modes"
+
+    function toggleDoNotDisturb(): void {
+      doNotDisturb.toggle();
+    }
+  }
+
+  // Dunst can also be paused from outside the shell, and does not say so.
+  Timer {
+    interval: 5000
+    running: true
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: doNotDisturb.refresh()
   }
 
   CommandToggle {

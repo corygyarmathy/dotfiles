@@ -59,7 +59,7 @@ pkgs.runCommand "check-quickshell-loads"
         kill -0 $qs 2>/dev/null || return 1
         sleep 0.1
       done
-      for panel in network bluetooth audio battery controls; do
+      for panel in network bluetooth audio battery display; do
         qs ipc --path "$1" call panels toggle $panel >>qs.log 2>&1 || return 1
         sleep 1
       done
@@ -80,7 +80,7 @@ pkgs.runCommand "check-quickshell-loads"
     }
     broken "a syntax error" shell.qml "property int broken: {"
     broken "a binding that throws" shell.qml "property int broken: doesNotExist"
-    broken "a panel that throws" panels/ControlsPanel.qml "property int broken: doesNotExist"
+    broken "a panel that throws" panels/DisplayPanel.qml "property int broken: doesNotExist"
 
     kill $sway
     touch $out

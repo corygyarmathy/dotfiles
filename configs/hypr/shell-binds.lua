@@ -11,3 +11,8 @@ local mod = "SUPER"
 hl.bind(mod .. " + SHIFT + W", hl.dsp.exec_cmd("network-menu"))
 hl.bind(mod .. " + SHIFT + B", hl.dsp.exec_cmd("bluetooth-menu"))
 hl.bind(mod .. " + SHIFT + A", hl.dsp.exec_cmd("audio-menu"))
+
+---------------------------------------------------------------------------
+-- Notifications
+---------------------------------------------------------------------------
+hl.bind(mod .. " + N", hl.dsp.exec_cmd("dunstctl set-paused toggle"))
