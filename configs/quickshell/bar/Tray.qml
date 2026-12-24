@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Services.SystemTray
+import qs.services
 import qs.theme
 import qs.widgets
 
@@ -49,8 +50,8 @@ Column {
     id: popup
 
     anchor.item: fold
-    anchor.edges: Edges.Right
-    anchor.gravity: Edges.Right
+    anchor.edges: OuterEdge.inward(root.QsWindow.window?.screen)
+    anchor.gravity: anchor.edges
     grabFocus: true
     implicitWidth: items.width + 2 * Theme.space
     implicitHeight: items.height + 2 * Theme.space

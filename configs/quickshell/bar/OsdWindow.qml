@@ -27,12 +27,14 @@ PanelWindow {
   implicitHeight: Theme.space * 6
 
   anchors {
-    left: true
+    left: !root.host.onRight
+    right: root.host.onRight
     top: true
   }
 
   margins {
     left: Theme.bar + Theme.space
+    right: Theme.bar + Theme.space
     top: root.icon.mapToItem(null, 0, root.icon.height / 2).y - root.implicitHeight / 2
   }
 

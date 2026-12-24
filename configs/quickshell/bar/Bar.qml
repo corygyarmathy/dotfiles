@@ -10,13 +10,15 @@ PanelWindow {
   id: bar
 
   required property var modelData
+  readonly property bool onRight: OuterEdge.isRight(screen)
 
   screen: modelData
   implicitWidth: Theme.bar
   color: Theme.bgBase
 
   anchors {
-    left: true
+    left: !bar.onRight
+    right: bar.onRight
     top: true
     bottom: true
   }

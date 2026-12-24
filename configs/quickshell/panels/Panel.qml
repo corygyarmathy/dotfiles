@@ -33,7 +33,8 @@ PanelWindow {
   implicitHeight: Math.min(column.height + edge, host.height - 2 * Theme.space)
 
   anchors {
-    left: true
+    left: !root.host.onRight
+    right: root.host.onRight
     top: growsDown
     bottom: !growsDown
   }
@@ -42,6 +43,7 @@ PanelWindow {
     readonly property real inset: Math.max(Theme.space, Math.min(root.offset, root.host.height - root.implicitHeight - Theme.space))
 
     left: Theme.bar
+    right: Theme.bar
     top: inset
     bottom: inset
   }
@@ -62,11 +64,16 @@ PanelWindow {
 
     readonly property Item focused: Window.activeFocusItem
 
-    // The left border is drawn under the bar's edge, so there is no seam.
+    readonly property bool onRight: root.host.onRight
+
+    // The border beside the bar is drawn under its edge, so there is no seam.
     anchors.fill: parent
-    anchors.leftMargin: -Theme.borderWidth
-    topRightRadius: Theme.radiusSurface
-    bottomRightRadius: Theme.radiusSurface
+    anchors.leftMargin: onRight ? 0 : -Theme.borderWidth
+    anchors.rightMargin: onRight ? -Theme.borderWidth : 0
+    topLeftRadius: onRight ? Theme.radiusSurface : 0
+    bottomLeftRadius: topLeftRadius
+    topRightRadius: onRight ? 0 : Theme.radiusSurface
+    bottomRightRadius: topRightRadius
     color: Theme.bgBase
     border.width: Theme.borderWidth
     border.color: Theme.border

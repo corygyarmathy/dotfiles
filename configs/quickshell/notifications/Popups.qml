@@ -6,7 +6,7 @@ import qs.services
 import qs.theme
 import qs.widgets
 
-// The newest notifications, on the output in use. They never take the focus.
+// The newest notifications, on the output in use and away from its bar. They never take the focus.
 LazyLoader {
   id: root
 
@@ -15,6 +15,10 @@ LazyLoader {
   active: Notifications.popups.length > 0
 
   PanelWindow {
+    id: window
+
+    readonly property bool barOnRight: OuterEdge.isRight(screen)
+
     screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
     color: "transparent"
     implicitWidth: Theme.space * 44
@@ -25,11 +29,13 @@ LazyLoader {
 
     anchors {
       top: true
-      right: true
+      left: window.barOnRight
+      right: !window.barOnRight
     }
 
     margins {
       top: Theme.space
+      left: Theme.space
       right: Theme.space
     }
 
