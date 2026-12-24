@@ -22,6 +22,9 @@ pkgs: {
   # Custom script to take comskip output and cut commercials from media
   comskip-cut = pkgs.callPackage ./comskip-cut { };
 
+  # Which modifier keys are held, for either desktop shell
+  held-modifiers = pkgs.callPackage ./held-modifiers { };
+
   # Media player waybar module
   waybar-media = pkgs.callPackage ./waybar-media { };
 

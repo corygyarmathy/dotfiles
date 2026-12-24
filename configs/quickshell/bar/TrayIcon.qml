@@ -3,17 +3,30 @@ import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import qs.theme
+import qs.widgets
 
-Rectangle {
+// Left click opens something, as it does everywhere else on the bar. Right
+// click is the application's own main action, for one that has a menu as well.
+BarButton {
   id: root
 
   required property SystemTrayItem modelData
-  required property int size
 
-  width: size
-  height: size
-  radius: Theme.radiusChip
-  color: mouse.containsMouse ? Theme.bgHover : "transparent"
+  height: width
+  open: menu.visible
+  tip: modelData.tooltipTitle || modelData.title || modelData.id
+  hint: modelData.hasMenu && !modelData.onlyMenu ? "Right-click to open the application" : ""
+
+  onClicked: modelData.hasMenu ? menu.open() : modelData.activate()
+  onOtherClicked: button => {
+    if (button === Qt.MiddleButton)
+      modelData.secondaryActivate();
+    else if (modelData.onlyMenu)
+      menu.open();
+    else
+      modelData.activate();
+  }
+  onScrolled: up => modelData.scroll(up ? 120 : -120, false)
 
   IconImage {
     anchors.centerIn: parent
@@ -28,24 +41,5 @@ Rectangle {
     anchor.item: root
     anchor.edges: Edges.Right
     anchor.gravity: Edges.Right
-  }
-
-  MouseArea {
-    id: mouse
-
-    anchors.fill: parent
-    hoverEnabled: true
-    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
-
-    onClicked: event => {
-      const item = root.modelData;
-      if (event.button === Qt.MiddleButton)
-        item.secondaryActivate();
-      else if (item.hasMenu && (event.button === Qt.RightButton || item.onlyMenu))
-        menu.open();
-      else if (event.button === Qt.LeftButton)
-        item.activate();
-    }
-    onWheel: event => root.modelData.scroll(event.angleDelta.y, false)
   }
 }

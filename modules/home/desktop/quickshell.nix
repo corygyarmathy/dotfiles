@@ -22,6 +22,8 @@ let
     install -Dm444 ${theme} $out/theme/Theme.qml
   '';
 
+  held-modifiers = pkgs.held-modifiers or (pkgs.callPackage ../../../packages/held-modifiers { });
+
   # Only the pairing window. The whole package would also bring its applet,
   # which starts itself.
   blueman-manager = pkgs.runCommand "blueman-manager" { } ''
@@ -45,6 +47,7 @@ in
 
     home.packages = [
       blueman-manager
+      held-modifiers
       pkgs.libnotify # notify-send
     ];
 
