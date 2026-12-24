@@ -45,7 +45,8 @@ hl.bind("switch:on:Lid Switch", function()
 end, { locked = true })
 
 hl.bind("switch:off:Lid Switch", function()
-	hl.monitor({ output = "eDP-1", mode = "preferred", position = "auto", scale = 1 })
+	-- hl.monitor updates the rule already there, so `disabled` has to be undone.
+	hl.monitor({ output = "eDP-1", disabled = false, mode = "preferred", position = "auto", scale = 1 })
 end, { locked = true })
 
 -- External displays
