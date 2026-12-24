@@ -16,8 +16,32 @@ Column {
       cpu: []
     })
 
+  readonly property real cpuWidth: Theme.space * 12
+  readonly property real memoryWidth: Theme.space * 11
+
   width: parent?.width ?? 0
   spacing: Theme.space
+
+  // A column heading that sorts by its column.
+  component Sorter: Pressable {
+    id: sorter
+
+    required property string key
+    required property string text
+    readonly property bool selected: root.order === key
+
+    height: Theme.space * 3
+    onClicked: root.order = key
+
+    Label {
+      anchors.fill: parent
+      rightPadding: Theme.space
+      horizontalAlignment: Text.AlignRight
+      text: sorter.selected ? `↓ ${sorter.text}` : sorter.text
+      color: sorter.selected ? Theme.accent : Theme.fgSecondary
+      font.bold: true
+    }
+  }
 
   Process {
     running: true
@@ -36,34 +60,44 @@ Column {
       text: "Using the most"
     }
 
-    Row {
+    TextButton {
       anchors.right: parent.right
-      spacing: Theme.space
-
-      TextButton {
-        text: "Memory"
-        selected: root.order === "memory"
-        onClicked: root.order = "memory"
-      }
-
-      TextButton {
-        text: "Processor"
-        selected: root.order === "cpu"
-        onClicked: root.order = "cpu"
-      }
-
-      TextButton {
-        text: "Open btop"
-        onClicked: {
-          Quickshell.execDetached(["term-run", "btop"]);
-          Panels.close();
-        }
+      text: "Open btop"
+      onClicked: {
+        Quickshell.execDetached(["term-run", "btop"]);
+        Panels.close();
       }
     }
   }
 
   List {
     primary: false
+
+    Item {
+      width: parent?.width ?? 0
+      height: Theme.space * 3
+
+      Heading {
+        height: parent.height
+        text: "Program"
+      }
+
+      Row {
+        anchors.right: parent.right
+
+        Sorter {
+          key: "cpu"
+          text: "Processor"
+          width: root.cpuWidth
+        }
+
+        Sorter {
+          key: "memory"
+          text: "Memory"
+          width: root.memoryWidth
+        }
+      }
+    }
 
     Repeater {
       // As many rows as there will be, so that the panel does not grow while
@@ -102,8 +136,9 @@ Column {
         Label {
           id: cpu
 
-          width: Theme.space * 7
+          width: root.cpuWidth
           height: parent.height
+          rightPadding: Theme.space
           horizontalAlignment: Text.AlignRight
           text: row.program ? `${row.program.cpu.toFixed(1)}%` : ""
           color: root.order === "cpu" ? Theme.fgPrimary : Theme.fgSecondary
@@ -114,7 +149,7 @@ Column {
         Label {
           id: memory
 
-          width: Theme.space * 9
+          width: root.memoryWidth
           height: parent.height
           rightPadding: Theme.space
           horizontalAlignment: Text.AlignRight
