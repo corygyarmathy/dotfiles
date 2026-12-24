@@ -20,3 +20,30 @@ hl.bind(mod .. " + M", hl.dsp.exec_cmd("qs ipc -c desktop call panels toggle cal
 -- Notifications
 ---------------------------------------------------------------------------
 hl.bind(mod .. " + N", hl.dsp.exec_cmd("qs ipc -c desktop call modes toggleDoNotDisturb"))
+
+---------------------------------------------------------------------------
+-- Volume and brightness keys
+---------------------------------------------------------------------------
+-- The shell makes the change and shows it. These work while locked too.
+hl.bind("XF86AudioMute", hl.dsp.exec_cmd("qs ipc -c desktop call keys mute"), { locked = true })
+hl.bind("XF86AudioMicMute", hl.dsp.exec_cmd("qs ipc -c desktop call keys muteMicrophone"), { locked = true })
+hl.bind(
+	"XF86AudioRaiseVolume",
+	hl.dsp.exec_cmd("qs ipc -c desktop call keys volumeUp"),
+	{ locked = true, repeating = true }
+)
+hl.bind(
+	"XF86AudioLowerVolume",
+	hl.dsp.exec_cmd("qs ipc -c desktop call keys volumeDown"),
+	{ locked = true, repeating = true }
+)
+hl.bind(
+	"XF86MonBrightnessUp",
+	hl.dsp.exec_cmd("qs ipc -c desktop call keys brightnessUp"),
+	{ locked = true, repeating = true }
+)
+hl.bind(
+	"XF86MonBrightnessDown",
+	hl.dsp.exec_cmd("qs ipc -c desktop call keys brightnessDown"),
+	{ locked = true, repeating = true }
+)

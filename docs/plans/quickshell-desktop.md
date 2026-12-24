@@ -37,7 +37,7 @@ Vertical, 40px, on the left edge of every output. Groups are separated by gaps. 
 
 - _Navigation:_ the workspaces on that output as digits, then the active project.
 - _Attention, empty when all is well:_ failed units, a pending upgrade, and CPU, memory, disk or temperature only past a threshold, with the number.
-- _State, only while true:_ held modifiers, media, microphone or screen in use, then active modes (night light, muted microphone), then the tray. Clicking a mode's icon turns it off.
+- _State, only while true:_ held modifiers, media, microphone or screen in use, then active modes (night light, muted microphone), then the tray. Clicking a mode's icon turns it off, and clicking a tray icon opens its menu. Hex is left out of _microphone in use_, because it keeps the microphone open while idle.
 - _Switches:_ do not disturb and stay awake. They are always there, so one click turns them on or off, and they change shape and colour when on, because a forgotten do not disturb costs a day of notifications.
 - _System:_ system, display, network, bluetooth, audio, battery with its percentage, clock, power. The clock is `HH` over `MM`, with the weekday and day number beneath.
 

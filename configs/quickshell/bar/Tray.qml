@@ -19,9 +19,7 @@ Column {
   Repeater {
     model: root.folded ? null : SystemTray.items
 
-    TrayIcon {
-      size: root.size
-    }
+    TrayIcon {}
   }
 
   Rectangle {
@@ -67,9 +65,7 @@ Column {
       Repeater {
         model: root.folded ? SystemTray.items : null
 
-        TrayIcon {
-          size: root.size
-        }
+        TrayIcon {}
       }
     }
   }

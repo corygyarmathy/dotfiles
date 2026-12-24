@@ -33,12 +33,39 @@ PanelWindow {
   }
 
   Tray {
+    id: tray
+
     // What is left once the groups that are never dropped have their space.
-    availableHeight: status.y - (navigation.y + navigation.height) - 2 * Theme.spaceLoose
+    // The modifiers always count, or holding one could fold it.
+    availableHeight: status.y - (navigation.y + navigation.height) - modifiers.height - active.height - 4 * Theme.spaceLoose
 
     anchors {
       bottom: status.top
       bottomMargin: Theme.spaceLoose
+      horizontalCenter: parent.horizontalCenter
+    }
+  }
+
+  Active {
+    id: active
+
+    output: bar.screen?.name ?? ""
+
+    anchors {
+      bottom: tray.top
+      bottomMargin: tray.count > 0 ? Theme.spaceLoose : 0
+      horizontalCenter: parent.horizontalCenter
+    }
+  }
+
+  Modifiers {
+    id: modifiers
+
+    visible: Held.any
+
+    anchors {
+      bottom: active.top
+      bottomMargin: active.height > 0 ? Theme.spaceLoose : 0
       horizontalCenter: parent.horizontalCenter
     }
   }
@@ -129,6 +156,15 @@ PanelWindow {
     CalendarPanel {
       host: bar
       icon: clock
+    }
+  }
+
+  LazyLoader {
+    active: Osd.subject !== "" && Osd.output === bar.screen?.name
+
+    OsdWindow {
+      host: bar
+      icon: status.iconFor("audio")
     }
   }
 

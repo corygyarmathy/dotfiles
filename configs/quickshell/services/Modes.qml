@@ -1,5 +1,6 @@
 pragma Singleton
 
+import QtQuick
 import Quickshell
 import Quickshell.Io
 
@@ -18,6 +19,15 @@ Singleton {
     function toggleDoNotDisturb(): void {
       root.doNotDisturb = !root.doNotDisturb;
     }
+  }
+
+  // It also changes at the times in hyprsunset.conf, and does not say so.
+  Timer {
+    interval: 60000
+    running: true
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: night.refresh()
   }
 
   CommandToggle {

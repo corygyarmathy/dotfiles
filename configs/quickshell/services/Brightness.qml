@@ -29,6 +29,8 @@ Singleton {
     // The value still to be written. DDC takes a third of a second, so a drag
     // writes the latest value each time the last write finishes.
     property int wanted: -1
+    // A change to make once the current value is known.
+    property int pending: 0
 
     function read(): void {
       if (internal)
@@ -48,6 +50,17 @@ Singleton {
       write();
     }
 
+    // From a key. Other programs dim the backlight too, so this asks what the
+    // value is first, unless it is the one writing it.
+    function step(by: int): void {
+      if (writer.running || wanted >= 0) {
+        set(value + by);
+        return;
+      }
+      pending += by;
+      read();
+    }
+
     function write(): void {
       if (writer.running || wanted < 0)
         return;
@@ -62,11 +75,16 @@ Singleton {
 
       stdout: StdioCollector {
         onStreamFinished: {
-          if (writer.running || display.wanted >= 0)
-            return;
-          // "name,class,20,5%,400" or "VCP 10 C 75 100"
-          const match = display.internal ? text.match(/,(\d+)%,/) : text.match(/^VCP 10 C (\d+) 100/m);
-          display.value = match ? Number(match[1]) : -1;
+          if (!writer.running && display.wanted < 0) {
+            // "name,class,20,5%,400" or "VCP 10 C 75 100"
+            const match = display.internal ? text.match(/,(\d+)%,/) : text.match(/^VCP 10 C (\d+) 100/m);
+            display.value = match ? Number(match[1]) : -1;
+          }
+          if (display.pending !== 0) {
+            const by = display.pending;
+            display.pending = 0;
+            display.set(display.value + by);
+          }
         }
       }
     }

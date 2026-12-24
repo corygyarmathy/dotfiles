@@ -64,7 +64,7 @@ pkgs.runCommand "check-quickshell-loads"
     export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
 
     # Panels are only created when they open, so open each of them as well.
-    # The same goes for popups, and the calendar then lists the notification.
+    # The same goes for the volume display and popups, and the calendar then lists the notification.
     loads() { # loads <config dir>
       qs --no-color --path "$1" >qs.log 2>&1 &
       qs=$!
@@ -76,6 +76,7 @@ pkgs.runCommand "check-quickshell-loads"
       timeout 10 notify-send --action=open=Open --hint=int:value:40 \
         --urgency=critical summary "<b>body</b>" >notify.log 2>&1 &
       sleep 1
+      qs ipc --path "$1" call keys mute >>qs.log 2>&1 || return 1
       for panel in network bluetooth audio battery display calendar; do
         qs ipc --path "$1" call panels toggle $panel >>qs.log 2>&1 || return 1
         sleep 1

@@ -12,6 +12,8 @@ Rectangle {
   property string hint: ""
 
   signal clicked
+  // Any other mouse button.
+  signal otherClicked(button: int)
   signal scrolled(up: bool)
 
   width: Theme.bar - Theme.space
@@ -23,7 +25,8 @@ Rectangle {
 
     anchors.fill: parent
     hoverEnabled: true
-    onClicked: root.clicked()
+    acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
+    onClicked: event => event.button === Qt.LeftButton ? root.clicked() : root.otherClicked(event.button)
     onWheel: event => root.scrolled(event.angleDelta.y > 0)
   }
 

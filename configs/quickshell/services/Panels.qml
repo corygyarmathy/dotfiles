@@ -28,11 +28,15 @@ Singleton {
     name = "";
   }
 
+  function focusedOutput(): string {
+    return Hyprland.focusedMonitor?.name ?? Quickshell.screens[0]?.name ?? "";
+  }
+
   IpcHandler {
     target: "panels"
 
     function toggle(panel: string): void {
-      root.toggle(panel, Hyprland.focusedMonitor?.name ?? Quickshell.screens[0]?.name ?? "", true);
+      root.toggle(panel, root.focusedOutput(), true);
     }
 
     function close(): void {
