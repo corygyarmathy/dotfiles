@@ -1,0 +1,77 @@
+import QtQuick
+import Quickshell
+import qs.theme
+
+// Something on the bar that can be pressed, with a tooltip that names it, its
+// state and its keybind.
+Rectangle {
+  id: root
+
+  property bool open: false
+  required property string tip
+  property string hint: ""
+
+  signal clicked
+  signal scrolled(up: bool)
+
+  width: Theme.bar - Theme.space
+  radius: Theme.radiusChip
+  color: open || mouse.containsMouse ? Theme.bgHover : "transparent"
+
+  MouseArea {
+    id: mouse
+
+    anchors.fill: parent
+    hoverEnabled: true
+    onClicked: root.clicked()
+    onWheel: event => root.scrolled(event.angleDelta.y > 0)
+  }
+
+  Timer {
+    id: delay
+
+    interval: 400
+    running: mouse.containsMouse && !root.open
+  }
+
+  LazyLoader {
+    active: mouse.containsMouse && !root.open && !delay.running
+
+    PopupWindow {
+      anchor.item: root
+      anchor.edges: Edges.Right
+      anchor.gravity: Edges.Right
+      anchor.margins.right: -Theme.space
+      visible: true
+      implicitWidth: lines.width + 2 * Theme.space
+      implicitHeight: lines.height + Theme.space
+      color: "transparent"
+      // Only to be read.
+      mask: Region {}
+
+      Rectangle {
+        anchors.fill: parent
+        color: Theme.bgBase
+        radius: Theme.radiusChip
+        border.width: Theme.borderWidth
+        border.color: Theme.border
+
+        Column {
+          id: lines
+
+          anchors.centerIn: parent
+
+          Label {
+            text: root.tip
+          }
+
+          Label {
+            visible: text !== ""
+            text: root.hint
+            color: Theme.fgSecondary
+          }
+        }
+      }
+    }
+  }
+}

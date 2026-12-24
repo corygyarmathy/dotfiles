@@ -43,7 +43,6 @@
     clipboard.enable = true;
     keybind-sheet.enable = true;
     swayosd.enable = true;
-    dnd.enable = true;
     failed-units.enable = true;
     screenshot.enable = true;
 
@@ -56,7 +55,6 @@
     };
 
     # Desktop Services
-    dunst.enable = true; # Notification daemon (extracted from hyprland)
     udiskie.enable = true; # USB automounting (extracted from hyprland)
     kdeconnect.enable = true; # Tray indicator (the daemon is a NixOS option)
     hex.enable = true; # Voice dictation; shortcuts in configs/hypr/binds.lua

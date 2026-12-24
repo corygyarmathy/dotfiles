@@ -58,6 +58,8 @@ PanelWindow {
   Clock {
     id: clock
 
+    output: bar.screen?.name ?? ""
+
     anchors {
       bottom: parent.bottom
       bottomMargin: Theme.space
@@ -118,6 +120,15 @@ PanelWindow {
     DisplayPanel {
       host: bar
       icon: status.iconFor("display")
+    }
+  }
+
+  PanelLoader {
+    panel: "calendar"
+
+    CalendarPanel {
+      host: bar
+      icon: clock
     }
   }
 

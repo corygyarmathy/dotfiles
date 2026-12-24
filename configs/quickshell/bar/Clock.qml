@@ -1,9 +1,19 @@
 import QtQuick
 import Quickshell
+import qs.services
 import qs.theme
+import qs.widgets
 
-Column {
+BarButton {
   id: root
+
+  required property string output
+
+  height: lines.height + Theme.space
+  open: Panels.name === "calendar" && Panels.output === output
+  tip: Qt.formatDateTime(clock.date, "dddd d MMMM yyyy")
+  hint: `${Notifications.unread > 0 ? `${Notifications.unread} unread` : "Calendar and notifications"}, Super+M`
+  onClicked: Panels.toggle("calendar", output, false)
 
   component Line: Text {
     required property string format
@@ -22,28 +32,45 @@ Column {
     precision: SystemClock.Minutes
   }
 
-  Line {
-    format: "HH"
-    color: Theme.fgPrimary
-    font.pixelSize: Theme.textBody
+  Column {
+    id: lines
+
+    anchors.centerIn: parent
+
+    Line {
+      format: "HH"
+      color: Theme.fgPrimary
+      font.pixelSize: Theme.textBody
+    }
+
+    Line {
+      format: "mm"
+      color: Theme.fgPrimary
+      font.pixelSize: Theme.textBody
+    }
+
+    Item {
+      width: 1
+      height: Theme.spaceHalf
+    }
+
+    Line {
+      format: "ddd"
+    }
+
+    Line {
+      format: "d"
+    }
   }
 
-  Line {
-    format: "mm"
-    color: Theme.fgPrimary
-    font.pixelSize: Theme.textBody
-  }
-
-  Item {
-    width: 1
-    height: Theme.spaceHalf
-  }
-
-  Line {
-    format: "ddd"
-  }
-
-  Line {
-    format: "d"
+  // Something arrived and has not been looked at.
+  Rectangle {
+    visible: Notifications.unread > 0
+    anchors.top: parent.top
+    anchors.right: parent.right
+    width: Theme.space
+    height: width
+    radius: width / 2
+    color: Theme.accent
   }
 }
