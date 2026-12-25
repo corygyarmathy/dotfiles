@@ -29,14 +29,16 @@ Rate limits apply to visitors from the internet and not to the LAN, where servic
 
 - One place decides what a public request may do, and the LAN and the internet get the same answer.
 - Each service sees the visitor's address, in the same header, on both paths.
-- Password endpoints have a limit of their own, far below the one for ordinary traffic.
+- Login endpoints have a limit of their own, far below the one for ordinary traffic. Miniflux's API and Wallabag's token route also take a password in ways that limit cannot count, and those are refused from the internet.
 
 **Negative**
 
 - Caddy on homelab01 is now a single point of failure for the internet as well as the LAN. Push alerts already published through it, and email does not depend on it.
 - cloudflared's error metric now means that Caddy is unreachable. A failed service is a 502 from Caddy, and `ServiceDown` is what reports it.
 - Any process on homelab01 that can reach loopback can claim to be any visitor.
-- An IPv6 visitor can move between addresses within its own network, and each address has its own budget.
+- Grimmory's OPDS and Komga feeds take a password on every request, and e-readers need them away from home. Guessing there meets only the ordinary limit.
+- An IPv6 visitor is counted by its /64. One who holds a larger block has a budget for each /64 in it.
+- The limiter's memory grows with the number of visitors. A flood from many networks can push Caddy past its memory cap, which restarts it.
 
 ## Alternatives considered
 

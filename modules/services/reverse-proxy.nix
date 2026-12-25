@@ -81,6 +81,9 @@ let
   # counters per zone name across the whole server: a name shared by two
   # vhosts is one budget shared by both.
   #
+  # An IPv6 visitor is counted by its /64, the smallest network a home is
+  # given: every address inside one is the same visitor's to use.
+  #
   # Local clients are exempt. Services call each other through this proxy, so
   # Seerr signing its users in to Jellyfin would spend one client's logins.
   mkRateLimit =
@@ -103,6 +106,7 @@ let
             not client_ip ${localRanges}
           }
           key {client_ip}
+          ipv6_prefix 64
           events ${toString events}
           window 1m
         }
@@ -115,6 +119,7 @@ let
             not client_ip ${localRanges}
           }
           key {client_ip}
+          ipv6_prefix 64
           events 20
           window 5m
         }
@@ -139,6 +144,7 @@ let
       port,
       upstream,
       localOnly,
+      refuseFromInternet,
       extraConfig,
       proxyExtraConfig,
       # `probe` and `probePath` are the monitoring consumer's business.
@@ -158,6 +164,14 @@ let
             }
 
             ${mkRateLimit svc}
+
+            ${lib.optionalString (refuseFromInternet != "") ''
+              @refused {
+                not client_ip ${localRanges}
+                ${refuseFromInternet}
+              }
+              respond @refused "Access denied" 403
+            ''}
           ''}
 
           ${lib.optionalString localOnly ''
@@ -296,6 +310,12 @@ in
         # Load Cloudflare token as environment variable
         # The file should contain: CF_API_TOKEN=your-token-here
         EnvironmentFile = cfg.cloudflareTokenFile;
+
+        # The rate limiter keeps a buffer for every visitor it has seen in the
+        # last minutes, so a flood from many addresses grows without bound.
+        # Ordinary use is well under 100 MB; past this, Caddy restarts rather
+        # than taking the host's memory.
+        MemoryMax = "1G";
 
         # Caddy needs to read the token file
         SupplementaryGroups = [ config.users.groups.keys.name or "keys" ];

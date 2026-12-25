@@ -47,6 +47,13 @@ latest_tag() { # $1 = owner/repo
 		tail -1
 }
 
+# Whether tag $1 is at least as new as pin $2. A pin to a commit is written
+# vX.Y.Z-0.<date>-<commit>, which comes after the release before vX.Y.Z and
+# before vX.Y.Z itself, so only vX.Y.Z or later replaces it.
+supersedes() {
+	[ "$(printf '%s\n' "$1" "${2%%-*}" | sort -V | tail -1)" = "$1" ]
+}
+
 summaries=()
 
 # 1. Plugin pins. The module path implies the repo (github.com/<owner>/<repo>).
@@ -65,7 +72,7 @@ if ! "$hash_only"; then
 			echo "could not list tags for $repo" >&2
 			exit 1
 		fi
-		if [ "$latest" != "$current" ]; then
+		if [ "$latest" != "$current" ] && supersedes "$latest" "$current"; then
 			sed -i "s|\"$mod@$current\"|\"$mod@$latest\"|" "$FILE"
 			summaries+=("$repo $current -> $latest")
 		fi

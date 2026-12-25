@@ -18,10 +18,12 @@
 (caddy.withPlugins {
   plugins = [
     "github.com/caddy-dns/cloudflare@v0.2.4"
-    "github.com/mholt/caddy-ratelimit@v0.1.0"
+    # A commit, because no release has `ipv6_prefix` yet and v0.1.0 drops the
+    # directive without an error. ./update.sh moves it to the next release.
+    "github.com/mholt/caddy-ratelimit@v0.1.1-0.20260612195517-5625512f24f6"
   ];
   # Refreshed by ./update.sh - never hand-edit.
-  hash = "sha256-h9inWRsyEcagbRvT486a2NSypZH3OvRni+C5nCQWcbE=";
+  hash = "sha256-K9dfgh9p/0mXNbsJ4BWXoy2z5JVGkEjBOZ8klUMVIRg=";
 }).overrideAttrs
   (old: {
     passthru = (old.passthru or { }) // {

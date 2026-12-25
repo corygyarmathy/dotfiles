@@ -130,6 +130,18 @@
               '';
             };
 
+            refuseFromInternet = lib.mkOption {
+              type = lib.types.lines;
+              default = "";
+              example = "path /admin/*";
+              description = ''
+                Caddy request matchers. A request from the internet that
+                satisfies all of them gets a 403; clients on the LAN are not
+                affected. For a route that takes a password in a way
+                `loginPaths` cannot limit.
+              '';
+            };
+
             probe = lib.mkOption {
               type = lib.types.bool;
               default = true;

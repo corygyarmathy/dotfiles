@@ -121,6 +121,11 @@
           localOnly = false;
           rateLimitProfile = "admin";
           loginPaths = [ "/login" ];
+          # As miniflux's API is.
+          refuseFromInternet = ''
+            path /v1/*
+            header_regexp Authorization (?i)^basic
+          '';
           extraConfig = "tls internal";
         };
 
@@ -275,6 +280,31 @@
         # The rest of the service still answers, and so does the login page.
         machine.succeed(visitor("203.0.113.4", args="-f"))
         machine.succeed(visitor("203.0.113.4", args="-f", path="/login"))
+
+    with subtest("an IPv6 visitor cannot escape a limit by changing address"):
+        codes = [
+            machine.succeed(
+                visitor(
+                    f"2001:db8:0:1::{n:x}",
+                    args="-X POST -o /dev/null -w '%{http_code}'",
+                    path="/login",
+                )
+            )
+            for n in range(1, 26)
+        ]
+        assert codes.count("200") == 20, codes
+        assert codes.count("429") == 5, codes
+        # The next network is another visitor.
+        machine.succeed(visitor("2001:db8:0:2::1", args="-f -X POST", path="/login"))
+
+    with subtest("a refused route is refused to the internet only"):
+        code = "-o /dev/null -w '%{http_code}'"
+        basic = f"{code} -H 'Authorization: basic dTpw'"
+        assert machine.succeed(visitor("203.0.113.7", args=basic, path="/v1/me")) == "403"
+        # Neither the rest of the API nor the rest of the service is affected.
+        assert machine.succeed(visitor("203.0.113.7", args=code, path="/v1/me")) == "200"
+        assert machine.succeed(visitor("203.0.113.7", args=basic)) == "200"
+        assert machine.succeed(curl("public.example.test", basic, "/v1/me")) == "200"
 
     with subtest("a LAN client is not limited"):
         codes = machine.succeed(
