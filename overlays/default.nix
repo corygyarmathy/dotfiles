@@ -13,7 +13,7 @@
     #
 
     pythonPackagesExtensions = prev.pythonPackagesExtensions ++ [
-      (_pyFinal: pyPrev: {
+      (pyFinal: pyPrev: {
         # The tinydtls bundled in DTLSSocket defaults to
         # force_renegotiation_info, aborting with handshake_failure when a
         # ServerHello lacks the RFC 5746 extension. IKEA TRÅDFRI gateway
@@ -30,6 +30,26 @@
               --replace-fail '.force_renegotiation_info = 1,' '.force_renegotiation_info = 0,'
           '';
         });
+
+        # TEMPORARY: aiopyarr (Home Assistant's radarr and sonarr, homelab01)
+        # is tested with aresponses, which pulls in pytest-asyncio 0.26. That
+        # reads a pytest internal that 9.2 removed, so no test is collected and
+        # the build fails. nixpkgs keeps pytest 9.1 for such packages, and
+        # already runs aresponses' own tests with it (4cd0b1a82); this does the
+        # same. The fallback is for a lock from before that hook existed. Delete
+        # once nixpkgs' aiopyarr builds without it.
+        aiopyarr = pyPrev.aiopyarr.override {
+          pytestCheckHook = pyFinal.pytest9_1CheckHook or pyFinal.pytestCheckHook;
+        };
+
+        # TEMPORARY: hid-parser (Solaar, xps15) asks for flit-core <4 and
+        # nixpkgs moved to 4.2. Same pin as the open fix, nixpkgs#607160; the
+        # fallback is for a lock from before flit-core_3 existed. Delete once
+        # that is in the channel.
+        # https://github.com/NixOS/nixpkgs/pull/607160
+        hid-parser = pyPrev.hid-parser.override {
+          flit-core = pyFinal.flit-core_3 or pyFinal.flit-core;
+        };
       })
     ];
 
@@ -70,6 +90,12 @@
     hyprland = prev.hyprland.overrideAttrs (old: {
       patches = (old.patches or [ ]) ++ [ ./hyprland-skip-modeless-monitor-blur-refresh.patch ];
     });
+
+    # TEMPORARY: nixpkgs now checks that a Python application's pname matches
+    # its metadata, and Proton's calls itself proton-vpn-gtk-app. Skips the
+    # check, as the open fix does. Delete once that is in the channel.
+    # https://github.com/NixOS/nixpkgs/pull/607213
+    proton-vpn = prev.proton-vpn.overrideAttrs { dontCheckPythonMetadata = true; };
 
     # TEMPORARY: since nixpkgs 58d0d3e (2026-11-24) hadolint's dependencies
     # fail Cabal's bounds check against GHC 9.12's boot packages:
