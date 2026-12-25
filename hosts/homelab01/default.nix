@@ -150,7 +150,7 @@ in
         "/var/lib/jellyfin"
         "/var/lib/grafana"
         "/var/lib/private/AdGuardHome"
-        "/var/lib/autobrr"
+        "/var/lib/private/autobrr"
         "/var/lib/kavita"
         "/var/lib/recyclarr"
 
