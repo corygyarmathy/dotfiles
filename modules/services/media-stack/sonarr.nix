@@ -2,7 +2,7 @@
 # Automatically searches, downloads, and organizes TV series
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:8989
+# 1. Access web UI at https://sonarr.<domain>
 # 2. Set Root Folder to: /data/tv
 # 3. Add download client (qBittorrent at http://qbittorrent:8080 or http://gluetun:8080 if VPN)
 # 4. Add indexers via Prowlarr sync
@@ -72,7 +72,7 @@ in
         "${stack.configPath}/sonarr:/config"
         "${stack.dataPath}:/data"
       ];
-      ports = [ "${toString cfg.port}:8989" ];
+      ports = [ "127.0.0.1:${toString cfg.port}:8989" ];
       extraOptions = [
         "--pull=newer"
         "--network=arr-network"
@@ -84,8 +84,5 @@ in
       after = [ "podman-network-arr.service" ];
       requires = [ "podman-network-arr.service" ];
     };
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

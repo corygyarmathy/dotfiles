@@ -2,7 +2,7 @@
 # Provides drag-and-drop file upload/download via a web UI
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:8085
+# 1. Access web UI at https://filebrowser.<domain>
 # 2. Default credentials: admin / admin (change immediately!)
 # 3. The root directory is set to the media-stack data path,
 #    giving access to /books, /comics, /downloads, etc.
@@ -78,20 +78,14 @@ in
       user = stack.user;
       group = stack.group;
 
-      openFirewall = true;
-
       settings = {
         # Serve the entire media-stack data directory as the root
         # This gives access to /books, /comics, /downloads, etc.
         root = stack.dataPath;
         port = cfg.port;
-        address = "0.0.0.0";
+        address = "127.0.0.1";
         database = "/var/lib/filebrowser/filebrowser.db";
       };
     };
-
-    # Firewall (openFirewall above handles this, but being explicit
-    # for consistency with other media-stack modules)
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

@@ -3,7 +3,7 @@
 # Syncs indexers to all connected applications automatically
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:9696
+# 1. Access web UI at https://prowlarr.<domain>
 # 2. Add indexers (both public and private trackers)
 # 3. Add FlareSolverr for Cloudflare-protected indexers:
 #    Settings -> Indexers -> Add FlareSolverr -> http://flaresolverr:8191
@@ -80,7 +80,8 @@ in
       requires = [ "podman-network-arr.service" ];
     };
 
-    # Firewall
+    # Open to the LAN for cross-seed and Shelfmark on the storage host, which
+    # run in the VPN's network namespace and cannot resolve Caddy's hostnames.
     networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

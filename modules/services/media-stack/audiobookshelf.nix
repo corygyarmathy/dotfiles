@@ -3,7 +3,7 @@
 # and native mobile app support (iOS/Android).
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:13378
+# 1. Access web UI at https://audiobookshelf.<domain>
 # 2. Create an admin account on first launch
 # 3. Add a library pointing to:
 #    - /srv/media/audiobooks    (for audiobooks)
@@ -68,13 +68,10 @@ in
     services.audiobookshelf = {
       enable = true;
       port = cfg.port;
-      host = "0.0.0.0";
+      host = "127.0.0.1";
     };
 
     # Add the audiobookshelf user to the media group so it can read library files
     users.users.audiobookshelf.extraGroups = [ stack.group ];
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

@@ -4,7 +4,7 @@
 # comes from Hardcover, Open Library or Google Books.
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://homelab02:8084 (or https://shelfmark.gyarmathy.co)
+# 1. Access web UI at https://shelfmark.<domain>
 # 2. Create an account on first launch
 # 3. Configure sources under Settings. Nothing is enabled by default -- this
 #    module deliberately ships no source list; which ones to run is a decision
@@ -153,7 +153,7 @@ in
       ];
       # Published on gluetun instead when sharing its namespace, since a
       # container without its own namespace cannot publish anything.
-      ports = lib.optionals (!qbt.vpn.enable) [ "${toString cfg.port}:${toString cfg.port}" ];
+      ports = lib.optionals (!qbt.vpn.enable) [ "127.0.0.1:${toString cfg.port}:${toString cfg.port}" ];
       dependsOn = lib.optionals qbt.vpn.enable [ "gluetun" ];
       extraOptions = [
         "--pull=newer"
@@ -174,7 +174,5 @@ in
       ]
       ++ lib.optional config.cg.service.nas-storage.enable "nas-directory-setup.service";
     };
-
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

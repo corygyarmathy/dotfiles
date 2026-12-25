@@ -25,7 +25,7 @@
 # CHECKING CROSS-SEED:
 # - Logs: podman logs -f cross-seed
 # - API key: podman exec cross-seed cross-seed api-key
-# - Web UI: http://hostname:2468 (if not behind VPN)
+# - API: http://localhost:2468, from this host only
 #
 # IMPORTANT:
 # - Only add PRIVATE trackers - public trackers provide little ratio benefit
@@ -465,8 +465,5 @@ in
       ++ lib.optionals qbt.vpn.enable [ "podman-gluetun.service" ];
       requires = [ "podman-network-arr.service" ];
     };
-
-    # Firewall (only if not behind VPN)
-    networking.firewall.allowedTCPPorts = lib.mkIf (!qbt.vpn.enable) [ cfg.port ];
   };
 }
