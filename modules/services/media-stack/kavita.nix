@@ -46,6 +46,7 @@ in
     cg.publish.kavita = {
       port = cfg.port;
       rateLimitProfile = "media"; # a reader: many small requests per page turn
+      loginPaths = [ "/api/Account/login" ];
     };
 
     # Require media-stack infrastructure

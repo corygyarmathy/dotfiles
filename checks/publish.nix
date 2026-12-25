@@ -11,15 +11,16 @@
 #
 # So this pins the two properties that replace the transcription:
 #
-#   1. One port, three consumers. A module changing its own port option moves
-#      the Caddy vhost, the tunnel ingress and the blackbox probe with it.
+#   1. One entry, three consumers. A module changing its own port option moves
+#      the Caddy vhost with it, and the tunnel ingress and the blackbox probe
+#      both go to that vhost rather than to the port.
 #      Asserted against a stand-in service module rather than a real one, so
 #      the test says what the registry does rather than what sonarr's default
 #      happens to be.
 #
 #   2. The fleet's own publications are complete. Every vhost the two hosts
-#      serve is probed, and every hostname in the tunnel is a vhost on the
-#      host that carries it. This is the assertion that would have caught the
+#      serve is probed, and every hostname in the tunnel goes to Caddy (ADR
+#      0016) and is a vhost on the host that carries it. This is the assertion that would have caught the
 #      original drift, so it runs against the real hosts, not a fixture.
 #
 # Evaluation only, no VM: everything here is a question about generated
@@ -34,7 +35,7 @@ let
   inherit (pkgs) lib;
 
   # ==========================================================================
-  # 1. One port, three consumers
+  # 1. One entry, three consumers
   # ==========================================================================
 
   # Stands in for a service module: it owns a port option and publishes
@@ -73,9 +74,7 @@ let
           roles = { };
         };
 
-        # The port a real module would carry in its own option. Nothing
-        # below repeats the number; the point is that changing it here
-        # changes all three consumers.
+        # The port a real module would carry in its own option.
         cg.service.widget.port = 9999;
 
         cg.publish = {
@@ -118,6 +117,13 @@ let
     lib.filter (rule: rule ? hostname)
       (builtins.fromJSON cfg.sops.templates."cloudflared-config.yml".content).ingress;
 
+  # Caddy picks the vhost by SNI, so a rule that names the wrong server or
+  # none is a hostname that fails its TLS handshake.
+  reachesCaddy =
+    rule:
+    rule.service == "https://127.0.0.1:443"
+    && rule.originRequest.originServerName or null == rule.hostname;
+
   fixtureIngress = ingressOf fixtureCfg;
   fixtureProbes = map (p: p.url) fixtureCfg.cg.service.monitoring.httpProbes;
   fixtureVhosts = fixtureCfg.services.caddy.virtualHosts;
@@ -129,8 +135,8 @@ let
       !(has "reverse_proxy localhost:9999" fixtureVhosts."widget.example.test".extraConfig)
     ) "the proxy did not follow the module's port to 9999"
     ++ lib.optional (
-      !(lib.any (r: r.service == "http://localhost:9999") fixtureIngress)
-    ) "the tunnel ingress did not follow the module's port to 9999"
+      !(lib.any (r: r.hostname == "widget.example.test" && reachesCaddy r) fixtureIngress)
+    ) "the public service is not in the tunnel ingress by way of Caddy"
     ++ lib.optional (
       !(lib.elem "https://widget.example.test" fixtureProbes)
     ) "the published service was not probed"
@@ -170,11 +176,13 @@ let
 
       ingress = if cfg.cg.service.cloudflare-tunnel.enable then ingressOf cfg else [ ];
       unserved = lib.filter (rule: !(lib.elem rule.hostname vhosts)) ingress;
+      bypassing = lib.filter (rule: !(reachesCaddy rule)) ingress;
     in
     map (entry: "${name}: cg.publish.${entry} is published but not probed") (lib.attrNames unprobed)
     ++ map (
       rule: "${name}: ${rule.hostname} is in the tunnel but this host's Caddy does not serve it"
-    ) unserved;
+    ) unserved
+    ++ map (rule: "${name}: ${rule.hostname} does not go through Caddy") bypassing;
 
   # ==========================================================================
   # 3. Every server is watched from outside itself (item 9 of the

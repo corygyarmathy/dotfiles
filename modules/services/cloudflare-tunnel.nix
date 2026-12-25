@@ -14,7 +14,8 @@
 # - cloudflared daemon runs on the fleet's gateway host
 # - Registers DNS routes in Cloudflare
 # - Creates outbound tunnel to Cloudflare
-# - Cloudflare routes traffic based on hostname to local services
+# - Every hostname is handed to this host's Caddy, which applies the same
+#   headers, rate limits and routing as it does for the LAN (ADR 0016)
 # - Works through CGNAT and dynamic IPs
 #
 # Prerequisites:
@@ -83,6 +84,13 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    assertions = [
+      {
+        assertion = config.cg.service.reverse-proxy.enable or false;
+        message = "cloudflare-tunnel hands every request to this host's Caddy, so it requires cg.service.reverse-proxy.enable = true";
+      }
+    ];
+
     # Cloudflare tunnel credentials and ID
     sops = {
       secrets = {
@@ -115,18 +123,20 @@ in
 
           # Ingress rules - routes traffic based on hostname
           ingress =
-            # Public services only (where localOnly = false). cloudflared
-            # bypasses Caddy and connects to the origin directly, so a service
-            # living on another node reaches the tunnel through the same
-            # `upstream` the proxy uses.
-            (lib.mapAttrsToList (_name: svc: {
-              hostname = "${svc.subdomain}.${cfg.domain}";
-              service = "http://${svc.upstream}:${toString svc.port}";
+            # Public services only (where localOnly = false), all of them to
+            # Caddy. Where the service itself runs is Caddy's `upstream`.
+            (map (hostname: {
+              inherit hostname;
+              service = "https://127.0.0.1:443";
               originRequest = {
-                httpHostHeader = "${svc.subdomain}.${cfg.domain}";
+                httpHostHeader = hostname;
+                # Caddy picks the vhost and its certificate by SNI.
+                originServerName = hostname;
+                # The connection never leaves loopback, so verifying proves
+                # nothing, and a late renewal would take the service offline.
                 noTLSVerify = true;
               };
-            }) publicServices)
+            }) publicHostnames)
 
             # Required catch-all rule
             ++ [

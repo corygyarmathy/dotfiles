@@ -80,6 +80,10 @@ in
     cg.publish.wallabag = {
       subdomain = "read";
       port = cfg.port;
+      loginPaths = [
+        "/login_check"
+        "/oauth/v2/token" # the apps and the browser extension
+      ];
     };
 
     cg.service.backup.postgresqlTables.wallabag = "wallabag_entry";

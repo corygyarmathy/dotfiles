@@ -44,9 +44,14 @@
                 }).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
+                # Stricter than the proxy's own value, as miniflux's is.
+                if self.path == "/strict":
+                    self.send_header("X-Frame-Options", "DENY")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+
+            do_POST = do_GET
 
             def log_message(self, *args):
                 pass
@@ -114,7 +119,17 @@
         public = {
           port = backendPort;
           localOnly = false;
-          rateLimitProfile = "media";
+          rateLimitProfile = "admin";
+          loginPaths = [ "/login" ];
+          extraConfig = "tls internal";
+        };
+
+        # A second one with the same profile, to show the two do not share a
+        # budget.
+        other = {
+          port = backendPort;
+          localOnly = false;
+          rateLimitProfile = "admin";
           extraConfig = "tls internal";
         };
       };
@@ -165,12 +180,16 @@
         # actually wrong. Waiting on a real handshake is the readiness signal;
         # the port is only the start of one.
         #
-        # Both vhosts, because Caddy issues their certificates independently
-        # and either one can be the straggler.
+        # Every vhost, because Caddy issues their certificates independently
+        # and any one can be the straggler.
         #
         # Without -f, so this waits on TLS alone and does not quietly double as
         # an assertion about the response.
-        for host in ["internal.example.test", "public.example.test"]:
+        for host in [
+            "internal.example.test",
+            "public.example.test",
+            "other.example.test",
+        ]:
             machine.wait_until_succeeds(curl(host, "-o /dev/null"), timeout=60)
 
     with subtest("a LAN-only service routes to its backend"):
@@ -203,6 +222,81 @@
         # or disappearing rather than as anything failing outright.
         response = headers_of("internal.example.test")
         assert "x-frame-options" not in response, response
+
+    with subtest("a header the service sets itself is neither replaced nor doubled"):
+        response = machine.succeed(
+            curl("public.example.test", "-o /dev/null -D -", "/strict")
+        ).lower()
+        assert response.count("x-frame-options") == 1, response
+        assert "x-frame-options: deny" in response, response
+
+    # The tunnel path (ADR 0016). cloudflared cannot run here, but all Caddy
+    # sees of it is a connection from loopback carrying Cf-Connecting-Ip, so
+    # that is what these requests are. Addresses are from the documentation
+    # ranges, and each subtest has its own so that no budget carries over.
+    def visitor(ip, host="public.example.test", args="", path="/"):
+        return curl(host, f"-H 'Cf-Connecting-Ip: {ip}' {args}", path)
+
+    # Status codes of n requests, as a list. One curl process with a globbed
+    # URL, since hundreds of separate handshakes would outlast the window.
+    def statuses(ip, n, host="public.example.test", args="", path="/"):
+        return machine.succeed(
+            visitor(ip, host, f"-o /dev/null -w '%{{http_code}}\\n' {args}", f"{path}?n=[1-{n}]")
+        ).split()
+
+    with subtest("the service sees the visitor's address, not the tunnel's"):
+        headers = json.loads(machine.succeed(visitor("203.0.113.1", args="-f")))["headers"]
+        assert headers["x-forwarded-for"] == "203.0.113.1", headers
+        assert headers["x-real-ip"] == "203.0.113.1", headers
+
+    with subtest("a visitor is limited, on its own budget and per service"):
+        codes = statuses("203.0.113.2", 310)
+        assert codes.count("200") == 300, codes
+        assert codes.count("429") == 10, codes
+        machine.succeed(visitor("203.0.113.3", args="-f"))
+        machine.succeed(visitor("203.0.113.2", "other.example.test", "-f"))
+
+    with subtest("a refused visitor is named in the log"):
+        machine.wait_until_succeeds(
+            "journalctl -u caddy -o cat | grep 'rate limit exceeded' | grep -F 203.0.113.2",
+            timeout=30,
+        )
+
+    with subtest("password guessing hits a far lower limit"):
+        codes = statuses("203.0.113.4", 25, args="-X POST", path="/login")
+        assert codes.count("200") == 20, codes
+        assert codes.count("429") == 5, codes
+        # A trailing slash is the same login to the service, so to the limit.
+        assert statuses("203.0.113.4", 1, args="-X POST", path="/login/") == ["429"]
+        # The rest of the service still answers, and so does the login page.
+        machine.succeed(visitor("203.0.113.4", args="-f"))
+        machine.succeed(visitor("203.0.113.4", args="-f", path="/login"))
+
+    with subtest("a LAN client is not limited"):
+        codes = machine.succeed(
+            curl("public.example.test", "-o /dev/null -w '%{http_code}\\n'", "/?n=[1-310]")
+        ).split()
+        assert set(codes) == {"200"}, codes
+
+    with subtest("a LAN-only service refuses a visitor from the internet"):
+        # The tunnel has no route to one. If it ever gets one, loopback must
+        # not be what lets the visitor in.
+        code = machine.succeed(
+            visitor("203.0.113.5", "internal.example.test", "-o /dev/null -w '%{http_code}'")
+        )
+        assert code == "403", code
+
+    with subtest("only loopback may name the visitor"):
+        # From the VM's own LAN address, so the header is a client's claim. If
+        # it were believed, this service would see 203.0.113.6.
+        address = machine.succeed(
+            "ip -4 -o addr show eth1 | awk '{split($4, a, \"/\"); print a[1]}'"
+        ).strip()
+        body = json.loads(machine.succeed(
+            f"curl -skf --interface {address} -H 'Cf-Connecting-Ip: 203.0.113.6' "
+            f"--resolve public.example.test:443:{address} https://public.example.test/"
+        ))
+        assert body["headers"]["x-forwarded-for"] == address, body
 
     with subtest("an unconfigured host is not routed anywhere"):
         machine.fail(curl("nothing-here.example.test", "-f"))

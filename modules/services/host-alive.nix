@@ -13,16 +13,13 @@
 # "HostUnreachableFromOutside" now means the host itself stopped answering,
 # independent of what it happens to be serving.
 #
-# WHY NOT CADDY. The Cloudflare tunnel routes each public subdomain directly to
-# its origin (see modules/services/cloudflare-tunnel.nix); public traffic never
-# passes through Caddy. A reachable-from-outside endpoint must therefore be a
-# real origin the tunnel can dial over the LAN, not a Caddy vhost. So this is
-# a standalone listener, decoupled from both Caddy and the apps.
+# WHY NOT A CADDY `respond`. One Caddy, on the host that owns the tunnel,
+# fronts both beacons. Answered there, the peer's beacon would say that Caddy
+# is up and nothing about the peer, so each host runs a listener of its own.
 #
-# "Decoupled from Caddy" is about how the endpoint runs, not how the peer's
-# probe reaches it: on the LAN path the probe still transits the routing
-# host's Caddy (the wildcard resolves alive-* there), so a Caddy crash on the
-# routing host darkens the beacon even though socat itself never went down.
+# Both beacons are still reached through that Caddy, over the LAN (the wildcard
+# resolves alive-* there) and through the tunnel alike, so a Caddy crash on the
+# routing host darkens them even though socat itself never went down.
 # The item 9 section of the hardening plan and the tunnel runbook spell out
 # the failure modes that implies.
 #

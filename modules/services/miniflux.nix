@@ -72,6 +72,10 @@ in
     cg.publish.miniflux = {
       subdomain = "rss";
       port = cfg.port;
+      loginPaths = [
+        "/login"
+        "/accounts/ClientLogin" # Google Reader API clients
+      ];
     };
 
     cg.service.backup.postgresqlTables.miniflux = "feeds";

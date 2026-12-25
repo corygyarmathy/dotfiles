@@ -55,9 +55,10 @@ in
       # upstream NixOS module has no port option, and Jellyfin's own default
       # is what `openFirewall` below opens. One place is still one place.
       port = 8096;
-      # Streaming: a client pulls segments continuously, and the admin
-      # profile's 300-per-10-minutes cuts a film off partway.
+      # A client browsing a library loads posters by the hundred, on top of
+      # the segments of whatever is playing.
       rateLimitProfile = "media";
+      loginPaths = [ "/Users/AuthenticateByName" ];
     };
 
     # Require media-stack infrastructure

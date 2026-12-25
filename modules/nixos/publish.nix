@@ -20,8 +20,8 @@
 # and the three consumers read this registry instead of a hand-written list:
 #
 # - modules/services/reverse-proxy.nix builds a Caddy vhost per entry.
-# - modules/services/cloudflare-tunnel.nix builds its ingress from the
-#   entries with `localOnly = false`.
+# - modules/services/cloudflare-tunnel.nix routes the hostname of each entry
+#   with `localOnly = false` to that vhost.
 # - modules/services/monitoring/monitoring.nix derives `httpProbes` from all
 #   of them, which is what closes the drift: a service that is published and
 #   not probed is no longer expressible.
@@ -110,9 +110,23 @@
               ];
               default = "admin";
               description = ''
-                Rate limiting profile the proxy applies to internet-facing
-                requests. A property of the traffic the service sees, so the
-                module that runs it chooses.
+                How many requests a client on the internet may make to this
+                service. Clients on the LAN are not limited, and a service
+                with `localOnly` has no limiter. A property of the traffic
+                the service sees, so the module that runs it chooses.
+              '';
+            };
+
+            loginPaths = lib.mkOption {
+              type = lib.types.listOf lib.types.str;
+              default = [ ];
+              example = [ "/login" ];
+              description = ''
+                Paths that take a password by POST, as Caddy path matchers.
+                Clients on the internet get a far lower limit on these than
+                `rateLimitProfile` gives the rest. Leave it empty for a
+                service that is never public or that throttles failed logins
+                itself.
               '';
             };
 

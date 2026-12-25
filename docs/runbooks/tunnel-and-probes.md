@@ -67,20 +67,32 @@ window is a genuine incident.
 
 ## CloudflareTunnelHighErrorRate
 
-**Severity:** warning · **Fires when:** request errors through the tunnel
-exceed ~10% for 5 minutes.
+**Severity:** warning · **Fires when:** cloudflared fails to reach Caddy more
+than once every ten seconds for 5 minutes. Caddy is the only thing it dials, so
+this is Caddy and not a service: a dead service is a 502 from Caddy, which
+raises ServiceDown instead.
 
 ### Do now
 
-- This is usually an _upstream service_ misbehaving, not the tunnel. Which
-  services? Cross-reference the probe table on Fleet Overview.
-- `journalctl -u caddy -n 100 | grep -i error` on homelab01 names the failing
-  upstreams.
+- `ssh homelab01 systemctl status caddy`
+- `journalctl -u caddy -n 100` - a rejected config or a certificate that could
+  not be issued both show here.
 
 ### Fix
 
-- Restart whichever backend is throwing; if one service dominates errors
-  chronically, fix that service rather than watching the tunnel alert.
+- `systemctl restart caddy`. If it refuses its config, roll back the generation.
+
+## A visitor is getting 429s
+
+Not an alert. Caddy limits requests from the internet per visitor and per
+service (`modules/services/reverse-proxy.nix`), with a lower limit on login
+endpoints. LAN clients are exempt.
+
+- `journalctl -u caddy -o cat | grep 'rate limit exceeded'` on homelab01. `key`
+  is the visitor's address and `zone` the service, ending in `_volume` or
+  `_login`.
+- A real person hitting `_volume` means the service needs a more generous
+  `rateLimitProfile`.
 
 ## ServiceDown
 
