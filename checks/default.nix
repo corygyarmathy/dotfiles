@@ -419,6 +419,7 @@ in
   afk-agent-tokens = import ./afk-agent-tokens.nix { inherit self; };
   # Not a VM: the merge queue is a script, run against a stand-in `gh`.
   automerge-nudge = import ./automerge-nudge.nix { inherit pkgs; };
+  backup-postgresql = testLib.mkTest ./backup-postgresql.nix;
   # Not a VM: a script, run against a stand-in `gh`.
   ci-already-tested = import ./ci-already-tested.nix { inherit pkgs; };
   # Not a VM: a script, run against closures made up for it.
