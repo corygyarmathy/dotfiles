@@ -75,6 +75,10 @@ in
       force = true;
     };
 
+    # Instructions for every session, whatever the project. Not called AGENTS.md
+    # in this repo, or OpenCode would load it again when it reads that directory.
+    xdg.configFile."opencode/AGENTS.md".source = ../../../configs/opencode/global-instructions.md;
+
     # OpenCode loads whatever is in plugins/ by itself.
     xdg.configFile."opencode/plugins/hold-finished-pushes.js".source =
       ../../../configs/opencode/plugins/hold-finished-pushes.js;
