@@ -11,6 +11,11 @@
   // so the main model budget is reserved for real work.
   "small_model": "opencode-go/mimo-v2.5",
 
+  // What Cory is trying and understands, kept by the agent as
+  // global-instructions.md describes. Private, so it lives outside this public
+  // repository. Skipped on a machine that does not have it.
+  "instructions": ["~/git/learning/map.md"],
+
   // Baseline guardrails: default allow, explicit deny/ask for catastrophic or
   // repo-policy-violating operations. Rules are matched top-to-bottom with
   // the LAST match winning, so the "*" catch-all comes first, and the
