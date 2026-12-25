@@ -48,7 +48,8 @@ target for 5 minutes. `job="node"` means a host's node_exporter is unreachable
   the alert says no output was captured, the unit logged nothing this boot.
 - Oneshot units (backups, exporters, garden builds) failing is normal noise;
   long-running services failing is the real signal. The unit name tells you
-  which kind.
+  which kind. The exception is `postgresqlBackup.service`: nothing else reports
+  that database backups have stopped advancing - see [backups.md](backups.md).
 
 ### Dig deeper
 
