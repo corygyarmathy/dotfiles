@@ -53,6 +53,24 @@ let
   hasPostgresql = config.services.postgresql.enable;
   postgresqlDumps = config.services.postgresqlBackup.location;
 
+  # A DynamicUser service's /var/lib/<name> is a symlink into /var/lib/private.
+  # Restic stores a symlink as a symlink, so backing up that path succeeds and
+  # saves no data.
+  dynamicStateLinks = lib.concatMap (
+    service:
+    let
+      inherit (service) serviceConfig;
+      directories = lib.concatMap (lib.splitString " ") (
+        lib.toList (serviceConfig.StateDirectory or [ ])
+      );
+    in
+    lib.optionals ((serviceConfig.DynamicUser or false) == true) (
+      map (directory: "/var/lib/${directory}") directories
+    )
+  ) (lib.attrValues config.systemd.services);
+
+  symlinkedPaths = lib.intersectLists dynamicStateLinks (map (lib.removeSuffix "/") cfg.paths);
+
   # Submodule type for individual repository targets
   repositoryModule = types.submodule {
     options = {
@@ -226,7 +244,16 @@ in
   config = mkIf cfg.enable {
     environment.systemPackages = with pkgs; [ restic ] ++ lib.optional hasRcloneRepo rclone;
 
-    assertions = lib.optionals hasSftpRepo [
+    assertions = [
+      {
+        assertion = symlinkedPaths == [ ];
+        message = ''
+          cg.service.backup.paths lists the state symlink of a DynamicUser service, which restic would save without its contents: ${lib.concatStringsSep ", " symlinkedPaths}
+          Use the real directory under /var/lib/private instead.
+        '';
+      }
+    ]
+    ++ lib.optionals hasSftpRepo [
       {
         assertion = config.cg.ssh-hardening.enable;
         message = "SFTP backup repositories require SSH hardening module to be enabled (for SSH access)";
