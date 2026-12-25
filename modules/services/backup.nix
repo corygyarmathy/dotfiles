@@ -301,8 +301,8 @@ in
 
     }) cfg.repositories;
 
-    # No timer of its own: the jobs below pull it in, so a dump can never be
-    # older than the backup that carries it, however late that backup runs.
+    # No timer of its own: the jobs below pull it in, so each backup asks for a
+    # fresh dump, however late that backup runs.
     services.postgresqlBackup = mkIf hasPostgresql {
       enable = true;
       startAt = [ ];
@@ -310,9 +310,17 @@ in
 
     # `wants`, not `requires`: a failed dump raises SystemdUnitFailed, and must
     # not also cost the host the backup of everything that is not PostgreSQL.
-    # The job then carries the last good dump, which the dump unit keeps.
+    # The job then carries the last good dump, which the dump unit keeps. If
+    # PostgreSQL itself cannot start, the dump is skipped rather than failed and
+    # the alert names postgresql.service instead.
     systemd.services = mkIf hasPostgresql (
-      lib.mapAttrs' (
+      {
+        # A oneshot has no start timeout by default, so a dump waiting on a
+        # table lock would hold up every job without anything having failed.
+        # Shorter than the gap between the nightly jobs.
+        postgresqlBackup.serviceConfig.TimeoutStartSec = "15min";
+      }
+      // lib.mapAttrs' (
         name: _:
         lib.nameValuePair "restic-backups-${name}" {
           wants = [ "postgresqlBackup.service" ];

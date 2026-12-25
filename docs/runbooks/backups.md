@@ -6,8 +6,10 @@ sftp) and an offsite OneDrive repo via rclone. Schedules are 02:30
 lands at 02:00 so the 02:30 snapshot captures a consistent dump. On
 homelab01 each restic job first dumps the whole PostgreSQL cluster to
 `/var/backup/postgresql` (`postgresqlBackup.service`); the live data directory
-is not backed up. If that dump fails, `SystemdUnitFailed` names it and the
-restic job still runs, carrying the previous dump.
+is not backed up. If that dump fails or takes over 15 minutes,
+`SystemdUnitFailed` names it and the restic job still runs, carrying the
+previous dump. If PostgreSQL cannot start, the dump is skipped, the alert names
+`postgresql.service` instead, and the previous dump is carried in the same way.
 
 Metrics per job/repo: `restic_backup_last_run_success` and
 `..._last_run_timestamp_seconds`.
@@ -75,9 +77,12 @@ homelab01, with `miniflux` as the example:
     ls -l "$work/var/backup/postgresql"
     ```
 
-    Use `all.sql.gz`. If the snapshot has only `all.prev.sql.gz`, that night's
-    dump failed and this is the last good one; check its date. Snapshots with
-    neither predate the dumps and hold a raw data directory that may not start.
+    Use `all.sql.gz`, or `all.prev.sql.gz` if that is the only one: that night's
+    dump failed and this is the last good one. Either way, compare the file's
+    date with the snapshot's. An older `all.sql.gz` means PostgreSQL was down
+    that night, and anything written since that date is not in it. Snapshots
+    with neither file predate the dumps and hold a raw data directory that may
+    not start.
 
 2. Load it into a scratch cluster, reachable only through a socket in `$work`.
    `role "postgres" already exists` is the one error to expect.

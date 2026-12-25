@@ -122,6 +122,50 @@
           assert rows == ["written-before-first", "written-before-second"], rows
           machine.succeed(f"cd {work} && runuser -u postgres -- pg_ctl -D {work}/data -w stop")
 
+      with subtest("a hung dump is cut off, and costs nothing else its backup"):
+          timeout = machine.succeed("systemctl show -P TimeoutStartUSec postgresqlBackup.service")
+          assert timeout.strip() != "infinity", timeout
+          # The same limit, only shorter than anyone wants to wait for here.
+          dropin = "/run/systemd/system/postgresqlBackup.service.d"
+          machine.succeed(
+              f"mkdir -p {dropin}",
+              f"printf '[Service]\\nTimeoutStartSec=20s\\n' > {dropin}/short.conf",
+              "systemctl daemon-reload",
+              "systemd-run --unit=locker --uid=postgres -- /run/current-system/sw/bin/psql -d app "
+              "-c 'BEGIN; LOCK TABLE notes; SELECT pg_sleep(100000)'",
+          )
+          held = "SELECT count(*) FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND granted AND relation = 'notes'::regclass"
+          machine.wait_until_succeeds(
+              f"cd / && runuser -u postgres -- psql -d app -tAc \"{held}\" | grep -x 1", timeout=30
+          )
+          machine.succeed("echo during-hang > /srv/other/file")
+
+          machine.succeed("systemctl start restic-backups-first.service", timeout=300)
+          machine.succeed("systemctl is-failed postgresqlBackup.service")
+          other = machine.succeed("restic-first dump latest /srv/other/file")
+          assert other.strip() == "during-hang", other
+
+          psql("SELECT pg_terminate_backend(pid) FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND relation = 'notes'::regclass")
+          machine.succeed(f"rm -r {dropin}", "systemctl daemon-reload")
+          machine.succeed("systemctl start restic-backups-first.service")
+          machine.fail("systemctl is-failed postgresqlBackup.service")
+
+      with subtest("PostgreSQL that cannot start is reported, and costs nothing else its backup"):
+          machine.succeed("systemctl stop postgresql.service")
+          machine.succeed(f"mv {DATA_DIR}/global/pg_control /root/pg_control")
+          machine.succeed("echo during-outage > /srv/other/file")
+
+          machine.succeed("systemctl start restic-backups-first.service")
+          # The dump is skipped, not failed, so this is the unit that alerts.
+          machine.succeed("systemctl is-failed postgresql.service")
+          other = machine.succeed("restic-first dump latest /srv/other/file")
+          assert other.strip() == "during-outage", other
+          assert f"{DUMPS}/all.sql.gz" in snapshot_files("first")
+
+          machine.succeed(f"mv /root/pg_control {DATA_DIR}/global/pg_control")
+          machine.succeed("systemctl reset-failed postgresql.service")
+          machine.succeed("systemctl start postgresql.target")
+
       with subtest("a failed dump is reported, and costs nothing else its backup"):
           # Losing a database's files makes pg_dumpall fail part-way through,
           # with output already written.
