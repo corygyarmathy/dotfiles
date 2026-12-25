@@ -21,7 +21,7 @@
     "github.com/mholt/caddy-ratelimit@v0.1.0"
   ];
   # Refreshed by ./update.sh - never hand-edit.
-  hash = "sha256-oXc0r+4cmcNk8UooFUFKWMttadMf1ANv+lkYYj493pw=";
+  hash = "sha256-h9inWRsyEcagbRvT486a2NSypZH3OvRni+C5nCQWcbE=";
 }).overrideAttrs
   (old: {
     passthru = (old.passthru or { }) // {
