@@ -1,0 +1,148 @@
+# checks/backup-postgresql.nix
+#
+# Behaviour test for how cg.service.backup handles a host running PostgreSQL
+# (#420): that what reaches the restic repository is a dump that restores, and
+# never the live data directory.
+#
+# Everything is read back out of the repository rather than from the dump
+# directory, and the restore is the one docs/runbooks/backups.md documents.
+{
+  name = "backup-postgresql";
+
+  nodes.machine =
+    { ... }:
+    {
+      imports = [
+        ../modules/services/backup.nix
+        # backup.nix reads this for its SFTP assertion.
+        ../modules/nixos/ssh-hardening.nix
+        (import ./stub-secrets.nix {
+          secrets."backups/restic/password" = "not-a-real-password";
+        })
+      ];
+
+      networking.hostName = "backup";
+      system.stateVersion = "24.11";
+
+      services.postgresql = {
+        enable = true;
+        ensureDatabases = [ "app" ];
+      };
+
+      cg.service.backup = {
+        enable = true;
+        # Contains the data directory, so its absence from a snapshot is the
+        # exclude working and not merely a path nobody listed.
+        paths = [
+          "/var/lib/postgresql"
+          "/srv/other"
+        ];
+        repositories = {
+          first.repository = "/srv/restic/first";
+          second.repository = "/srv/restic/second";
+        };
+      };
+
+      systemd.tmpfiles.rules = [
+        "d /srv/restic 0700 root root -"
+        "d /srv/other 0755 root root -"
+        "f /srv/other/file 0644 root root - other-state"
+      ];
+    };
+
+  testScript =
+    { nodes, ... }:
+    let
+      dataDir = nodes.machine.services.postgresql.dataDir;
+      dumps = nodes.machine.services.postgresqlBackup.location;
+    in
+    ''
+      DUMPS = "${dumps}"
+      DATA_DIR = "${dataDir}"
+
+
+      def psql(sql, db="app"):
+          return machine.succeed(
+              f"cd / && runuser -u postgres -- psql -v ON_ERROR_STOP=1 -d {db} -tAc \"{sql}\""
+          ).strip()
+
+
+      def snapshot_files(job):
+          return machine.succeed(f"restic-{job} ls latest").splitlines()
+
+
+      machine.wait_for_unit("postgresql.target")
+      psql("CREATE TABLE notes (body text)")
+      psql("INSERT INTO notes VALUES ('written-before-first')")
+
+      with subtest("the dump has no timer; only a backup starts it"):
+          machine.fail("systemctl cat postgresqlBackup.timer")
+          machine.fail(f"test -e {DUMPS}/all.sql.gz")
+
+      with subtest("each job takes its own dump before it reads anything"):
+          machine.succeed("systemctl start restic-backups-first.service")
+          psql("INSERT INTO notes VALUES ('written-before-second')")
+          machine.succeed("systemctl start restic-backups-second.service")
+
+          first = machine.succeed(f"restic-first dump latest {DUMPS}/all.sql.gz | zcat")
+          assert "written-before-first" in first
+          assert "written-before-second" not in first
+          second = machine.succeed(f"restic-second dump latest {DUMPS}/all.sql.gz | zcat")
+          assert "written-before-second" in second
+
+      with subtest("the live data directory is not in the snapshot"):
+          machine.succeed(f"test -e {DATA_DIR}/PG_VERSION")
+          for job in ["first", "second"]:
+              files = snapshot_files(job)
+              assert "/srv/other/file" in files, files
+              leaked = [f for f in files if f.startswith(DATA_DIR)]
+              assert not leaked, leaked
+
+      with subtest("a dropped database comes back from the snapshot"):
+          work = "/var/tmp/pg-restore"
+          machine.succeed(f"mkdir -m 0700 {work}")
+          machine.succeed(f"restic-second restore latest --target {work} --include {DUMPS}")
+          machine.succeed(f"chown -R postgres {work}")
+          machine.succeed(f"cd {work} && runuser -u postgres -- initdb -D {work}/data")
+          machine.succeed(
+              f"cd {work} && runuser -u postgres -- pg_ctl -D {work}/data -w -l {work}/server.log "
+              f"-o '-c listen_addresses= -c unix_socket_directories={work}' start"
+          )
+          machine.succeed(
+              f"cd {work} && zcat {work}{DUMPS}/all.sql.gz "
+              f"| runuser -u postgres -- psql -q -h {work} -d postgres"
+          )
+
+          psql("DROP DATABASE app", db="postgres")
+          machine.succeed(
+              f"cd {work} && set -o pipefail && runuser -u postgres -- pg_dump -h {work} -C app "
+              "| runuser -u postgres -- psql -q -v ON_ERROR_STOP=1 -d postgres"
+          )
+          rows = psql("SELECT body FROM notes ORDER BY body").splitlines()
+          assert rows == ["written-before-first", "written-before-second"], rows
+          machine.succeed(f"cd {work} && runuser -u postgres -- pg_ctl -D {work}/data -w stop")
+
+      with subtest("a failed dump is reported, and costs nothing else its backup"):
+          # Losing a database's files makes pg_dumpall fail part-way through,
+          # with output already written.
+          psql("CREATE DATABASE broken", db="postgres")
+          oid = psql("SELECT oid FROM pg_database WHERE datname = 'broken'", db="postgres")
+          machine.succeed(f"rm -r {DATA_DIR}/base/{oid}")
+          machine.succeed("echo changed > /srv/other/file")
+
+          # Twice, as both nightly jobs would: the second failure must not
+          # rotate away the good dump the first one kept.
+          for _ in range(2):
+              machine.succeed("systemctl start restic-backups-first.service")
+              machine.succeed("systemctl is-failed postgresqlBackup.service")
+
+          machine.succeed(f"test -e {DUMPS}/all.in-progress.sql.gz")
+          files = snapshot_files("first")
+          assert f"{DUMPS}/all.in-progress.sql.gz" not in files, files
+          assert f"{DUMPS}/all.sql.gz" not in files, files
+          kept = machine.succeed(f"restic-first dump latest {DUMPS}/all.prev.sql.gz | zcat")
+          assert "written-before-second" in kept
+          other = machine.succeed("restic-first dump latest /srv/other/file")
+          assert other.strip() == "changed", other
+    '';
+}

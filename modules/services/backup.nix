@@ -10,6 +10,10 @@
 # - Encryption (using password from sops)
 # - Deduplication (only changed blocks uploaded)
 # - Versioning (configurable retention policy)
+#
+# On a host that runs PostgreSQL, every job dumps the cluster first and backs
+# up the dump instead of the live data directory, which is not restorable when
+# copied from under a running server. The host lists neither path.
 {
   config,
   lib,
@@ -45,6 +49,9 @@ let
   fleetAddresses = mapAttrsToList (_: host: host.address) (
     filterAttrs (_: host: host.kind == "server") config.cg.fleet.hosts
   );
+
+  hasPostgresql = config.services.postgresql.enable;
+  postgresqlDumps = config.services.postgresqlBackup.location;
 
   # Submodule type for individual repository targets
   repositoryModule = types.submodule {
@@ -258,8 +265,15 @@ in
       passwordFile = config.sops.secrets."backups/restic/password".path;
 
       # What to back up
-      paths = cfg.paths;
-      exclude = cfg.exclude ++ cfg.extraExclude;
+      paths = cfg.paths ++ lib.optional hasPostgresql postgresqlDumps;
+      exclude =
+        cfg.exclude
+        ++ cfg.extraExclude
+        ++ lib.optionals hasPostgresql [
+          config.services.postgresql.dataDir
+          # What a failed dump leaves behind.
+          "${postgresqlDumps}/*.in-progress.sql*"
+        ];
 
       timerConfig = {
         Persistent = true; # Run if missed (e.g., server was off)
@@ -286,6 +300,26 @@ in
       backupCleanupCommand = "${backupMetricsScript name}";
 
     }) cfg.repositories;
+
+    # No timer of its own: the jobs below pull it in, so a dump can never be
+    # older than the backup that carries it, however late that backup runs.
+    services.postgresqlBackup = mkIf hasPostgresql {
+      enable = true;
+      startAt = [ ];
+    };
+
+    # `wants`, not `requires`: a failed dump raises SystemdUnitFailed, and must
+    # not also cost the host the backup of everything that is not PostgreSQL.
+    # The job then carries the last good dump, which the dump unit keeps.
+    systemd.services = mkIf hasPostgresql (
+      lib.mapAttrs' (
+        name: _:
+        lib.nameValuePair "restic-backups-${name}" {
+          wants = [ "postgresqlBackup.service" ];
+          after = [ "postgresqlBackup.service" ];
+        }
+      ) cfg.repositories
+    );
 
     systemd.tmpfiles.rules = lib.optionals (cfg.incomingPath != null) [
       "d ${builtins.dirOf cfg.incomingPath} 0755 root root -"

@@ -151,7 +151,6 @@ in
         "/var/lib/grafana"
         "/var/lib/private/AdGuardHome"
         "/var/lib/autobrr"
-        "/var/lib/postgresql"
         "/var/lib/kavita"
         "/var/lib/recyclarr"
 

@@ -3,7 +3,11 @@
 Restic runs on both hosts: a cross-server repo (to the _other_ host, over
 sftp) and an offsite OneDrive repo via rclone. Schedules are 02:30
 (cross-server) and 03:00 (offsite); homelab02's MariaDB dump for Grimmory
-lands at 02:00 so the 02:30 snapshot captures a consistent dump.
+lands at 02:00 so the 02:30 snapshot captures a consistent dump. On
+homelab01 each restic job first dumps the whole PostgreSQL cluster to
+`/var/backup/postgresql` (`postgresqlBackup.service`); the live data directory
+is not backed up. If that dump fails, `SystemdUnitFailed` names it and the
+restic job still runs, carrying the previous dump.
 
 Metrics per job/repo: `restic_backup_last_run_success` and
 `..._last_run_timestamp_seconds`.
@@ -54,3 +58,70 @@ stale only if nothing was recorded; a nightly timer missing once still logs).
 
 - Restart the timer/service; investigate hangs with `restic stats`-style
   checks only after killing the stuck unit.
+
+## Restoring a PostgreSQL database
+
+The dump holds every database and role in the cluster. Do not feed it to the
+live cluster: it would load into the databases you are not restoring too. Load
+it into a scratch cluster and copy the one database across. As root on
+homelab01, with `miniflux` as the example:
+
+1. Fetch the dump. `restic-onedrive` is the same command for the offsite repo.
+
+    ```bash
+    restic-cross-server snapshots
+    work=$(mktemp -d /var/tmp/pg-restore.XXXXXX)
+    restic-cross-server restore <snapshot> --target "$work" --include /var/backup/postgresql
+    ls -l "$work/var/backup/postgresql"
+    ```
+
+    Use `all.sql.gz`. If the snapshot has only `all.prev.sql.gz`, that night's
+    dump failed and this is the last good one; check its date. Snapshots with
+    neither predate the dumps and hold a raw data directory that may not start.
+
+2. Load it into a scratch cluster, reachable only through a socket in `$work`.
+   `role "postgres" already exists` is the one error to expect.
+
+    ```bash
+    chown -R postgres "$work"
+    cd "$work"
+    sudo -u postgres initdb -D "$work/data"
+    sudo -u postgres pg_ctl -D "$work/data" -w -l "$work/server.log" \
+      -o "-c listen_addresses= -c unix_socket_directories=$work" start
+    zcat "$work/var/backup/postgresql/all.sql.gz" | sudo -u postgres psql -q -h "$work" -d postgres
+    sudo -u postgres psql -h "$work" -d miniflux -c '\dt'
+    ```
+
+    To test a backup, stop here and skip to step 4.
+
+3. Replace the live database. This discards what is in it now, so stop its
+   service and keep a copy first.
+
+    ```bash
+    systemctl stop miniflux.service
+    sudo -u postgres pg_dump -C miniflux > "$work/before-restore.sql"
+    sudo -u postgres dropdb miniflux
+    sudo -u postgres pg_dump -h "$work" -C miniflux | sudo -u postgres psql -q -v ON_ERROR_STOP=1 -d postgres
+    systemctl start miniflux.service
+    ```
+
+4. Once the result is good, stop the scratch cluster and delete it.
+
+    ```bash
+    sudo -u postgres pg_ctl -D "$work/data" stop
+    cd / && rm -r "$work"
+    ```
+
+## Snapshots that outlive the retention policy
+
+restic applies the retention policy separately to each distinct set of backed
+up paths. Changing a host's paths therefore starts a new group, and the last
+snapshots of the old group are kept until someone removes them:
+
+```bash
+restic-cross-server snapshots --group-by host,paths
+restic-cross-server forget --dry-run <snapshot>...
+```
+
+Once the new group holds enough history, repeat the second command with
+`--prune` in place of `--dry-run`, and do the same for `restic-onedrive`.
