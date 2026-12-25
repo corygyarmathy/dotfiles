@@ -17,6 +17,8 @@
 {
   lib,
   buildGoModule,
+  neovim-unwrapped,
+  util-linux,
 }:
 
 buildGoModule {
@@ -36,8 +38,11 @@ buildGoModule {
   # hash, and let package-update.yml own it instead of Dependabot.
   vendorHash = null;
 
-  # Tests are not included yet; this keeps the build path simple.
-  doCheck = false;
+  # The tests ask a real Neovim to quit.
+  nativeCheckInputs = [
+    neovim-unwrapped
+    util-linux # script
+  ];
 
   meta = {
     description = "Hyprland project workspace launcher with rofi and waybar integration";
