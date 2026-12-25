@@ -214,14 +214,16 @@ func initWorkspace(p Project) error {
 		return address, nil
 	}
 
-	editor := editorFor(p)
-	address, err := open("editor", editor.command()...)
+	command, socket := editorCommand()
+	address, err := open("editor", command...)
 	if err != nil {
 		return err
 	}
-	if err := editor.recordWindow("0x" + address); err != nil {
-		// Only closing the project needs the record, and it copes without.
-		fmt.Fprintf(os.Stderr, "project-launcher: %v\n", err)
+	if socket != "" {
+		if err := linkEditor("0x"+address, socket); err != nil {
+			// Only closing the project needs the link, and it copes without.
+			fmt.Fprintf(os.Stderr, "project-launcher: %v\n", err)
+		}
 	}
 	_, err = open("shell")
 	return err

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"time"
 )
 
@@ -41,8 +42,7 @@ func runClose() error {
 	if err != nil {
 		return err
 	}
-	p := projectFromWorkspace(ws.Name)
-	if p == nil {
+	if projectFromWorkspace(ws.Name) == nil {
 		return nil
 	}
 	windows, err := windowsOn(ws.Name)
@@ -50,15 +50,12 @@ func runClose() error {
 		return err
 	}
 
-	editor := editorFor(*p)
-	editorWindow := editor.windowAddress()
-
 	var errs []error
 	for _, address := range windows {
 		// Closing the editor's window instead would bring up Ghostty's own
 		// confirmation, which knows nothing of unsaved changes.
-		if address == editorWindow {
-			err := editor.askToQuit()
+		if socket := editorIn(address); socket != "" {
+			err := askToQuit(socket)
 			if err == nil {
 				continue
 			}
@@ -72,7 +69,9 @@ func runClose() error {
 }
 
 // focusLeftOpen waits for the given windows to close, and focuses the first
-// that does not, so that whatever it asks is seen.
+// that does not, so that whatever it asks is seen. If the user has gone to
+// another workspace it notifies them instead: what they type there must not
+// answer a prompt here.
 func focusLeftOpen(workspace string, windows []string) error {
 	asked := make(map[string]bool, len(windows))
 	for _, address := range windows {
@@ -95,6 +94,16 @@ func focusLeftOpen(workspace string, windows []string) error {
 			return nil
 		}
 		if time.Now().After(deadline) {
+			ws, err := activeWorkspace()
+			if err != nil {
+				return err
+			}
+			if ws.Name != workspace {
+				if err := exec.Command("notify-send", "--app-name=Projects", workspace+" still has a window open").Run(); err != nil {
+					return fmt.Errorf("notifying that %s still has a window open: %w", workspace, err)
+				}
+				return nil
+			}
 			if err := hyprDispatch(fmt.Sprintf(`hl.dsp.focus({ window = %q })`, "address:"+left)); err != nil {
 				return fmt.Errorf("focusing %s: %w", left, err)
 			}

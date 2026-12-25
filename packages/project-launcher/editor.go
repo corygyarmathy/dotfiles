@@ -2,43 +2,61 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"io/fs"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
 
-// editor is the Neovim that a project's workspace is opened with. It listens
-// on a socket of its own, so that closing the project can ask it to quit.
-type editor struct {
-	// socket is the address Neovim listens on.
-	socket string
-	// window is a file holding the address of the window Neovim is in. Every
-	// Ghostty window belongs to one process, so Hyprland cannot say which
-	// window that is.
-	window string
-}
+// Each Neovim the launcher starts listens on a socket of its own, so that
+// closing the project can ask it to quit. Every Ghostty window belongs to one
+// process, so Hyprland cannot say which window a Neovim is in. A link named
+// after the window's address leads to the socket instead.
 
-func editorFor(p Project) editor {
+// editorDir returns the directory of the sockets and links, or "" if there is
+// nowhere to put them.
+func editorDir() string {
 	runtime := os.Getenv("XDG_RUNTIME_DIR")
 	if runtime == "" {
-		return editor{}
+		return ""
 	}
-	base := filepath.Join(runtime, "project-launcher", p.Slug)
-	return editor{socket: base + ".sock", window: base + ".window"}
+	return filepath.Join(runtime, "project-launcher")
 }
 
-// running reports whether a Neovim is listening on the socket.
-func (e editor) running() bool {
-	if e.socket == "" {
-		return false
+// editorCommand returns the command that starts Neovim, and the socket it will
+// listen on. It leaves the socket out when it cannot be had, because opening
+// the project matters more.
+func editorCommand() (command []string, socket string) {
+	dir := editorDir()
+	if dir == "" || os.MkdirAll(dir, 0o700) != nil {
+		return []string{"nvim"}, ""
 	}
-	conn, err := net.DialTimeout("unix", e.socket, time.Second)
+	removeDeadEditors(dir)
+	socket = filepath.Join(dir, strconv.FormatInt(time.Now().UnixNano(), 36)+".sock")
+	return []string{"nvim", "--listen", socket}, socket
+}
+
+// removeDeadEditors removes the links and sockets that no Neovim answers on.
+func removeDeadEditors(dir string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		if e.Type()&(os.ModeSymlink|os.ModeSocket) != 0 && !answers(path) {
+			_ = os.Remove(path)
+		}
+	}
+}
+
+// answers reports whether a Neovim is listening on the socket.
+func answers(socket string) bool {
+	conn, err := net.DialTimeout("unix", socket, time.Second)
 	if err != nil {
 		return false
 	}
@@ -46,72 +64,54 @@ func (e editor) running() bool {
 	return true
 }
 
-// command returns the command that starts Neovim. It leaves the socket out
-// when it cannot be had, because opening the project matters more.
-func (e editor) command() []string {
-	plain := []string{"nvim"}
-	// The project's last Neovim can outlive its workspace, if its window was
-	// moved to another one. The socket and the record are still its own.
-	if e.socket == "" || e.running() {
-		return plain
+// linkEditor notes that the Neovim on the socket is in the window with the
+// given address.
+func linkEditor(address, socket string) error {
+	link := filepath.Join(editorDir(), address)
+	// An earlier window can have had the same address.
+	_ = os.Remove(link)
+	if err := os.Symlink(socket, link); err != nil {
+		return fmt.Errorf("noting the editor's window: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(e.socket), 0o700); err != nil {
-		return plain
-	}
-	// A Neovim that was killed leaves these behind.
-	for _, stale := range []string{e.socket, e.window} {
-		if err := os.Remove(stale); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return plain
-		}
-	}
-	return []string{"nvim", "--listen", e.socket}
+	return nil
 }
 
-// recordWindow notes which window Neovim is in, unless there is a note
-// already: then the socket belongs to an earlier Neovim, not to this one.
-func (e editor) recordWindow(address string) error {
-	if e.window == "" {
-		return nil
-	}
-	f, err := os.OpenFile(e.window, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if errors.Is(err, fs.ErrExist) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("recording the editor's window: %w", err)
-	}
-	_, err = f.WriteString(address)
-	return errors.Join(err, f.Close())
-}
-
-// windowAddress returns the address of Neovim's window, or "" if Neovim is
-// not running.
-func (e editor) windowAddress() string {
-	if !e.running() {
+// editorIn returns the socket of the Neovim in the window with the given
+// address, or "" if the launcher started none there or it has quit.
+func editorIn(address string) string {
+	dir := editorDir()
+	if dir == "" {
 		return ""
 	}
-	address, err := os.ReadFile(e.window)
-	if err != nil {
+	link := filepath.Join(dir, address)
+	if !answers(link) {
 		return ""
 	}
-	return strings.TrimSpace(string(address))
+	return link
 }
 
-// quitExpr makes Neovim quit, asking about unsaved changes first.
+// quitExpr makes Neovim quit, asking about running terminal jobs and unsaved
+// changes first. `:confirm qall` alone would end the jobs without a word.
 //
 // It is an expression rather than keys, because what keys do depends on the
 // mode: in a prompt that is already open they would answer it, and the rest
 // would edit the buffer. That prompt is mode "r", and is left alone. The quit
 // is scheduled so that the reply does not wait for the user's answer.
 const quitExpr = `luaeval('vim.schedule(function() ` +
-	`if vim.api.nvim_get_mode().mode:sub(1, 1) ~= "r" then vim.cmd("confirm qall") end ` +
+	`if vim.api.nvim_get_mode().mode:sub(1, 1) == "r" then return end ` +
+	`for _, buf in ipairs(vim.api.nvim_list_bufs()) do ` +
+	`if vim.bo[buf].buftype == "terminal" and vim.fn.jobwait({ vim.bo[buf].channel }, 0)[1] == -1 then ` +
+	`if vim.fn.confirm("A terminal job is still running. Quit anyway?", "&Yes\n&No", 2) ~= 1 then return end ` +
+	`break end end ` +
+	`vim.cmd("confirm qall") ` +
 	`end)')`
 
-// askToQuit asks Neovim to quit. It does not wait for it to have done so.
-func (e editor) askToQuit() error {
+// askToQuit asks the Neovim on the socket to quit. It does not wait for it to
+// have done so.
+func askToQuit(socket string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "nvim", "--server", e.socket, "--remote-expr", quitExpr).CombinedOutput()
+	out, err := exec.CommandContext(ctx, "nvim", "--server", socket, "--remote-expr", quitExpr).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("asking the editor to quit: %w: %s", err, strings.TrimSpace(string(out)))
 	}

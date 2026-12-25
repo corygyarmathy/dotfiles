@@ -5,8 +5,8 @@
 # terminal) or switches to an existing one. Also streams JSON updates to
 # waybar so the bar can show the active project.
 #
-# Runtime dependencies (rofi-menu, hyprctl, ghostty, nvim) are NOT declared as
-# buildInputs because they are invoked by name from the user's environment
+# Runtime dependencies (rofi-menu, hyprctl, ghostty, nvim, notify-send) are
+# NOT declared as buildInputs because they are invoked by name from the user's environment
 # rather than wrapped paths. This keeps the binary portable across hosts
 # that may have slightly different versions of those tools.
 #
