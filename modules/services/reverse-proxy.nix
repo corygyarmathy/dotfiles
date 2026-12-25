@@ -57,10 +57,15 @@ let
   # in packages/caddy-with-plugins (see the header comment above).
   caddyWithPlugins = pkgs.caddy-with-plugins;
 
-  # Who counts as local: this host, the LAN, and containers on arr-network.
-  # Tested with `client_ip`, never `remote_ip`: the tunnel dials Caddy from
-  # loopback, so by `remote_ip` every visitor from the internet is 127.0.0.1.
-  localRanges = "${fleet.lan.cidr} 10.89.0.0/24 192.168.0.0/16 127.0.0.1";
+  # Who counts as local: the LAN, this host by its LAN address, and containers
+  # on arr-network. Tested with `client_ip`, never `remote_ip`: the tunnel
+  # dials Caddy from loopback, so by `remote_ip` every visitor from the
+  # internet is 127.0.0.1.
+  #
+  # Loopback is left out on purpose. A request whose `client_ip` is loopback
+  # came through the tunnel without naming its visitor, so it is refused or
+  # limited like any stranger's.
+  localRanges = "${fleet.lan.cidr} 10.89.0.0/24 192.168.0.0/16";
 
   # Requests one client may make to one service per minute, by profile. A
   # ceiling on floods and scans rather than a shaper: a page of posters or one

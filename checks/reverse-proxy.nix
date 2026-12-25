@@ -140,15 +140,19 @@
       };
     };
 
-  testScript = ''
+  testScript = { nodes, ... }: ''
     import json
+
+    # A LAN client: it dials the VM's own LAN address, so that is also the
+    # address Caddy sees it come from. Loopback is the tunnel's side.
+    LAN = "${nodes.machine.networking.primaryIPAddress}"
 
     # --resolve rather than a Host header: the vhosts are matched on SNI, and
     # -H 'Host:' does not set it. -k because the certificate is issued by
     # Caddy's own CA, which is the whole point of `tls internal` here.
-    def curl(host, args="", path="/"):
-        return "curl -sk {} --resolve {}:443:127.0.0.1 https://{}{}".format(
-            args, host, host, path
+    def curl(host, args="", path="/", address=LAN):
+        return "curl -sk {} --resolve {}:443:{} https://{}{}".format(
+            args, host, address, host, path
         )
 
     def get(host, path="/"):
@@ -235,7 +239,7 @@
     # that is what these requests are. Addresses are from the documentation
     # ranges, and each subtest has its own so that no budget carries over.
     def visitor(ip, host="public.example.test", args="", path="/"):
-        return curl(host, f"-H 'Cf-Connecting-Ip: {ip}' {args}", path)
+        return curl(host, f"-H 'Cf-Connecting-Ip: {ip}' {args}", path, "127.0.0.1")
 
     # Status codes of n requests, as a list. One curl process with a globbed
     # URL, since hundreds of separate handshakes would outlast the window.
@@ -286,17 +290,39 @@
         )
         assert code == "403", code
 
+    with subtest("a tunnel request that names no visitor is not local"):
+        # What arrives if Cloudflare ever stops sending the header.
+        code = machine.succeed(
+            curl("internal.example.test", "-o /dev/null -w '%{http_code}'", address="127.0.0.1")
+        )
+        assert code == "403", code
+        codes = machine.succeed(
+            curl(
+                "public.example.test",
+                "-o /dev/null -w '%{http_code}\\n'",
+                "/?n=[1-310]",
+                "127.0.0.1",
+            )
+        ).split()
+        assert codes.count("429") == 10, codes
+
     with subtest("only loopback may name the visitor"):
-        # From the VM's own LAN address, so the header is a client's claim. If
-        # it were believed, this service would see 203.0.113.6.
-        address = machine.succeed(
-            "ip -4 -o addr show eth1 | awk '{split($4, a, \"/\"); print a[1]}'"
-        ).strip()
+        # From the LAN the header is a client's claim. If it were believed,
+        # this service would see 203.0.113.6.
         body = json.loads(machine.succeed(
-            f"curl -skf --interface {address} -H 'Cf-Connecting-Ip: 203.0.113.6' "
-            f"--resolve public.example.test:443:{address} https://public.example.test/"
+            curl("public.example.test", "-f -H 'Cf-Connecting-Ip: 203.0.113.6'")
         ))
-        assert body["headers"]["x-forwarded-for"] == address, body
+        assert body["headers"]["x-forwarded-for"] == LAN, body
+
+    with subtest("a response the service left uncompressed is compressed"):
+        response = machine.succeed(
+            curl(
+                "public.example.test",
+                "-f -o /dev/null -D - -H 'Accept-Encoding: gzip'",
+                "/?" + "x" * 1000,
+            )
+        ).lower()
+        assert "content-encoding: gzip" in response, response
 
     with subtest("an unconfigured host is not routed anywhere"):
         machine.fail(curl("nothing-here.example.test", "-f"))

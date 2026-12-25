@@ -17,7 +17,9 @@ The gap was in use. In the week before this decision about 10,100 of the tunnel'
 
 cloudflared hands every public hostname to Caddy on the same host, and Caddy is the only thing that knows where a service runs.
 
-Caddy takes the visitor's address from `Cf-Connecting-IP`, and believes it only on connections from loopback. Every rule about who a client is uses that address: rate limits, the LAN-only allowlist, and what the service is told. The allowlist has to, because by connection address the whole internet now arrives as `127.0.0.1`, which the allowlist admits.
+Caddy takes the visitor's address from `Cf-Connecting-IP`, and believes it only on connections from loopback. Every rule about who a client is uses that address: rate limits, the LAN-only allowlist, and what the service is told. The allowlist has to, because by connection address the whole internet now arrives as `127.0.0.1`.
+
+Loopback itself is not local. A request that comes through the tunnel without the header is treated as a stranger's, so a change at Cloudflare that drops the header fails closed.
 
 Rate limits apply to visitors from the internet and not to the LAN, where services call each other through the same proxy.
 

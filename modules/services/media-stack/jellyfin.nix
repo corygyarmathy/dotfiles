@@ -58,7 +58,10 @@ in
       # A client browsing a library loads posters by the hundred, on top of
       # the segments of whatever is playing.
       rateLimitProfile = "media";
-      loginPaths = [ "/Users/AuthenticateByName" ];
+      loginPaths = [
+        "/Users/AuthenticateByName"
+        "/Users/*/Authenticate" # obsolete, still answered
+      ];
     };
 
     # Require media-stack infrastructure

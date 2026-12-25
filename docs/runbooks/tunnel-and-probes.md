@@ -153,10 +153,10 @@ alert, because each direction observes a different set of failure modes:
   see a pure tunnel/egress fault, because the peer still answers on the LAN.
 - **Tunnel path** also sees a pure tunnel/egress fault.
 
-Both paths share one hop: they transit **homelab01** — its Caddy on the LAN
-path, its tunnel on the public path. So a failure on homelab01 itself can fire
-this alert from _both_ Prometheus instances at once, and the instance running
-on homelab01 will misname homelab02 (which is healthy). When both fire
+Both paths share one hop: they transit **homelab01** — its Caddy on
+both, and its tunnel as well on the public path. So a failure on homelab01
+itself can fire this alert from _both_ Prometheus instances at once, and the
+instance running on homelab01 will misname homelab02 (which is healthy). When both fire
 together, the cause is almost always the shared hop — homelab01's Caddy, tunnel
 or network — not two dead hosts. The direction that stayed green names the
 healthy peer.

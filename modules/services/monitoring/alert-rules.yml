@@ -509,8 +509,8 @@ groups:
           severity: warning
         annotations:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/tunnel-and-probes#cloudflaretunnelhigherrorrate"
-          summary: "High error rate through Cloudflare Tunnel"
-          description: "Tunnel is seeing {{ $value | humanizePercentage }} errors - check service health and logs"
+          summary: "Cloudflare Tunnel cannot reach Caddy"
+          description: "cloudflared is failing to reach Caddy ({{ $value | humanize }} errors per second) - check caddy.service"
 
       # Systemd service failure
       - alert: CloudflareTunnelServiceFailed
