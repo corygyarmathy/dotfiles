@@ -55,7 +55,7 @@ in
         CAPTCHA_SOLVER = "none";
         TZ = config.time.timeZone;
       };
-      ports = [ "${toString cfg.port}:8191" ];
+      ports = [ "127.0.0.1:${toString cfg.port}:8191" ];
       extraOptions = [
         "--pull=newer"
         "--network=arr-network"
@@ -67,8 +67,5 @@ in
       after = [ "podman-network-arr.service" ];
       requires = [ "podman-network-arr.service" ];
     };
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

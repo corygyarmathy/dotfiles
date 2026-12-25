@@ -2,7 +2,7 @@
 # Self-hosted reading server for ebooks (EPUB/PDF), comics (CBZ/CBR), and manga
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:5000
+# 1. Access web UI at https://kavita.<domain>
 # 2. Create an admin account on first launch
 # 3. Add libraries pointing to:
 #    - /srv/media/books    (for ebooks)
@@ -71,8 +71,5 @@ in
 
     # Add the kavita user to the media group so it can read library files
     users.users.kavita.extraGroups = [ stack.group ];
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

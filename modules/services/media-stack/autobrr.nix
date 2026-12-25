@@ -5,11 +5,11 @@
 # seconds after it's announced, rather than waiting for RSS poll cycles.
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:7474 (or via reverse proxy)
+# 1. Access web UI at https://autobrr.<domain>
 # 2. Create admin account on first launch
 # 3. Add IRC networks for your private trackers
 # 4. Add indexers (your trackers)
-# 5. Add download client (qBittorrent at http://10.20.2.130:8080)
+# 5. Add download client (qBittorrent at https://downloads.<domain>)
 # 6. Create filters linked to Sonarr/Radarr for automatic grabbing
 #
 # HOW IT WORKS:
@@ -97,9 +97,8 @@ in
     # Native NixOS Autobrr service
     services.autobrr = {
       enable = true;
-      openFirewall = true;
       settings = {
-        host = "0.0.0.0";
+        host = "127.0.0.1";
         port = cfg.port;
         checkForUpdates = false;
       };

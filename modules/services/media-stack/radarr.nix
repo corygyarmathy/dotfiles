@@ -2,7 +2,7 @@
 # Automatically searches, downloads, and organizes movies
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:7878
+# 1. Access web UI at https://radarr.<domain>
 # 2. Set Root Folder to: /data/movies
 # 3. Add download client (qBittorrent at http://qbittorrent:8080 or http://gluetun:8080 if VPN)
 # 4. Add indexers via Prowlarr sync
@@ -72,7 +72,7 @@ in
         "${stack.configPath}/radarr:/config"
         "${stack.dataPath}:/data"
       ];
-      ports = [ "${toString cfg.port}:7878" ];
+      ports = [ "127.0.0.1:${toString cfg.port}:7878" ];
       extraOptions = [
         "--pull=newer"
         "--network=arr-network"
@@ -84,8 +84,5 @@ in
       after = [ "podman-network-arr.service" ];
       requires = [ "podman-network-arr.service" ];
     };
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }
