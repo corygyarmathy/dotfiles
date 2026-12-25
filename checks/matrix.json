@@ -13,6 +13,7 @@
   "ci-already-tested",
   "ci-closure-changes",
   "ci-nix-build",
+  "clipboard-history",
   "deploy-activate",
   "deploy-schema",
   "deploy-sudo",

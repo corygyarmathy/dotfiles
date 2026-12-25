@@ -465,6 +465,7 @@ in
   matrix-display = testLib.mkTest (import ./matrix-display.nix { inherit pkgs; });
   media-nfs-recovery = testLib.mkTest ./media-nfs-recovery.nix;
   monitoring = testLib.mkTest ./monitoring.nix;
+  clipboard-history = testLib.mkTest ./clipboard-history.nix;
   night-light = testLib.mkTest ./night-light.nix;
   ntfy = testLib.mkTest ./ntfy.nix;
   push-canary = testLib.mkTest ./push-canary.nix;
