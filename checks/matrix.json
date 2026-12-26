@@ -51,5 +51,6 @@
   "secrets",
   "upgrade-verify",
   "wait-online",
+  "wallabag",
   "zfs-health-exporter"
 ]
