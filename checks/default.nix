@@ -267,6 +267,7 @@ in
           cg.auto-upgrade = {
             enable = true;
             flake = "github:corygyarmathy/dotfiles/deploy";
+            schedule.onlineWait = 1;
           };
         }
       ];
@@ -290,13 +291,30 @@ in
       ''
         fail() { echo "FAIL: $*" >&2; exit 1; }
 
-        # The gate itself.
-        grep -q 'github.com' "$buildPath" \
-          || fail "build service no longer waits for outbound connectivity"
-        grep -q 'deferring the build until a connection comes up' "$buildPath" \
-          || fail "connectivity timeout no longer defers the build"
-        grep -q 'offline-defers' "$buildPath" \
-          || fail "deferral marker was removed from the build script"
+        # The gate itself, run with stand-ins for `curl` and `nix`.
+        mkdir bin state
+        cat >bin/curl <<'EOF'
+        #!${pkgs.runtimeShell}
+        [ "$ONLINE" = 1 ] && [[ "$*" == *https://github.com/* ]]
+        EOF
+        cat >bin/nix <<'EOF'
+        #!${pkgs.runtimeShell}
+        echo "$*" >>nix-calls
+        exit 1
+        EOF
+        chmod +x bin/*
+        sed -e "s|/nix/store/[^ ]*/bin/curl|curl|" \
+          -e "s|/var/lib/nixos-upgrade|$PWD/state|g" "$buildPath" >build
+        run_build() { ONLINE="$1" PATH="$PWD/bin:$PATH" ${pkgs.runtimeShell} -e build; }
+
+        if run_build 0; then fail "an offline build did not fail, so nothing will retry it"; fi
+        [ -e state/offline-defers ] || fail "an offline build left no marker for the retry"
+        [ ! -e nix-calls ] || fail "an offline build did not wait for connectivity"
+
+        # Online but broken: the build runs, and must not look like a deferral.
+        if run_build 1; then fail "a failed build was reported as a success"; fi
+        [ -e nix-calls ] || fail "an online build never ran"
+        [ ! -e state/offline-defers ] || fail "a genuinely failed build would be retried forever"
 
         # The self-heal hook: scoped to network-return events, throttled by
         # the marker, and only ever a retry of a failed unit.
@@ -422,6 +440,8 @@ in
   backup-postgresql = testLib.mkTest ./backup-postgresql.nix;
   # Not a VM: a script, run against a stand-in `gh`.
   ci-already-tested = import ./ci-already-tested.nix { inherit pkgs; };
+  # Not a VM: a script, run against a stand-in `cloudflared`.
+  cloudflared-route-dns = import ./cloudflared-route-dns.nix { inherit pkgs testLib; };
   # Not a VM: a script, run against closures made up for it.
   ci-closure-changes = import ./ci-closure-changes.nix { inherit pkgs; };
   # Not a VM: the workflows' build wrapper is a script, and the file says why it
@@ -480,6 +500,8 @@ in
 
   # Not a VM either; the file says why a headless compositor is enough.
   quickshell-loads = import ./quickshell-loads.nix { inherit pkgs self; };
+  # Not a VM: whether recyclarr can read its configuration needs no server.
+  recyclarr-config = import ./recyclarr-config.nix { inherit pkgs self; };
   reverse-proxy = testLib.mkTest ./reverse-proxy.nix;
 
   # Also not a VM: sops leaves the key structure and the recipient list

@@ -42,6 +42,11 @@ window is a genuine incident.
 - Persistent auth failure: verify the sops secrets exist and match the tunnel
   ID; re-running `cloudflared tunnel route dns` (the
   cloudflared-route-dns.service does this at boot) re-registers hostnames.
+- `cloudflared-route-dns.service` failed (it arrives as `SystemdUnitFailed`):
+  the last line of its journal names the hostnames missing from public DNS. They
+  still work on the LAN, so no probe reports them. If the error says a record
+  already exists, delete that record in the Cloudflare dashboard, then
+  `systemctl restart cloudflared-route-dns`.
 
 ## CloudflareTunnelNoConnections / CloudflareTunnelDegraded
 

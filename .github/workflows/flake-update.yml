@@ -81,17 +81,16 @@ jobs:
         run: |
           set -euo pipefail
 
-          mapfile -t packages < <(
-            nix eval --json '.#packages.x86_64-linux' --apply \
-              'ps: builtins.filter (n: ps.${n} ? rehashScript) (builtins.attrNames ps)' \
-              | jq -r '.[]'
-          )
+          # Assigned before it is parsed: a failure inside `< <(...)` is ignored,
+          # and would read as "nothing to rehash".
+          packages_json="$(nix eval --json '.#packages.x86_64-linux' --apply \
+            'ps: builtins.filter (n: ps.${n} ? rehashScript) (builtins.attrNames ps)')"
+          mapfile -t packages < <(jq -r '.[]' <<<"$packages_json")
 
           summaries=""
           for package in "${packages[@]}"; do
-            mapfile -t argv < <(
-              nix eval --json ".#packages.x86_64-linux.${package}.rehashScript" | jq -r '.[]'
-            )
+            argv_json="$(nix eval --json ".#packages.x86_64-linux.${package}.rehashScript")"
+            mapfile -t argv < <(jq -r '.[]' <<<"$argv_json")
             echo "::notice::Running: ${argv[*]}"
             out="$("${argv[@]}")"
             if [ -n "$out" ]; then

@@ -124,16 +124,17 @@ jobs:
 
           # argv, executed from the repository root. Elements may be store paths
           # (`lib.getExe nix-update`) or repo-relative script paths.
-          mapfile -t argv < <(nix eval --json "$attr" | jq -r '.[]')
+          # Assigned before it is parsed: a failure inside `< <(...)` is ignored,
+          # and an empty argv then runs as a no-op that reads as "already current".
+          argv_json="$(nix eval --json "$attr")"
+          mapfile -t argv < <(jq -r '.[]' <<<"$argv_json")
 
           # `nix eval` prints a store path without realising it, and a fresh
           # runner has none of them. Build every derivation the argv refers to
           # - its string context - so the paths exist before they are run.
-          mapfile -t drvs < <(
-            nix eval --json "$attr" --apply \
-              'argv: builtins.attrNames (builtins.getContext (builtins.concatStringsSep " " argv))' \
-              | jq -r '.[]'
-          )
+          drvs_json="$(nix eval --json "$attr" --apply \
+            'argv: builtins.attrNames (builtins.getContext (builtins.concatStringsSep " " argv))')"
+          mapfile -t drvs < <(jq -r '.[]' <<<"$drvs_json")
           if [ "${#drvs[@]}" -gt 0 ]; then
             .github/workflows/nix-build.sh --no-link "${drvs[@]/%/^*}"
           fi
