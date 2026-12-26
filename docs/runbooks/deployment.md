@@ -88,6 +88,13 @@ restarting (a container waiting for `/srv/media` shows as
 upgrade machinery itself (`nixos-upgrade`, `nixos-upgrade-verify`), whose failures are [NixosDeployFailed](#nixosdeployfailed)'s
 business, so a name in the journal is a genuine symptom.
 
+homelab01's media mount and the containers waiting for it do not count while
+homelab02's NFS port does not answer: that is homelab02's outage, not the new
+generation's fault. If nothing else is wrong, verification gives no verdict and
+the hourly recheck decides. The journal says `Left out, waiting for the NFS
+server` and names the units. If it says `Cannot tell whether the NFS server is
+away`, nothing was left out.
+
 ### Do now
 
 - `ssh <host> journalctl -u nixos-upgrade-verify.service` - it names the
@@ -120,14 +127,23 @@ most serious deployment alert there is.
 
 ## NixosVerifyStale
 
-**Severity:** warning · **Fires when:** a generation was activated and
-verification has not recorded a result within 6 hours - the safety net itself
-stopped running. Absence of verify failures means nothing if verification is
-dead; that is why this exists.
+**Severity:** warning · **Fires when:** the running generation was staged over
+6 hours after the last recorded verdict, and still has none 90 minutes later.
+Either verification stopped running, or on homelab01 it is withholding a verdict
+because homelab02's NFS server does not answer. Absence of verify failures means
+nothing without a verdict; that is why this exists.
 
 ### Do now
 
-- `ssh <host> systemctl status nixos-upgrade-verify.timer` and its journal.
+- `ssh <host> journalctl -u nixos-upgrade-verify.service`. If it says `No
+verdict while the NFS server is away`, check whether homelab02 is really down
+  (`TargetDown`, or ssh to it). If it is, bring it back and the next hourly
+  recheck gives the verdict.
+- If homelab02 is up and other machines reach it, homelab01's own path to it is
+  broken. Verification cannot tell that apart from an outage, so suspect the new
+  generation: compare its network and firewall changes, and go back to the
+  previous one if needed (see [NixosVerifyFailed](#nixosverifyfailed)).
+- Otherwise `systemctl status nixos-upgrade-verify.timer`.
 - Hand-applied generations are now re-checked on a schedule, so a manual
   rebuild should NOT cause this anymore - if it does, the recheck timer is
   the thing that broke.

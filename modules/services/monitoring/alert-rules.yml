@@ -697,17 +697,21 @@ groups:
       # a slower page on a broken timer, and the cost of tightening it is
       # inventing a new false positive. It stays until something argues for a
       # different number.
+      #
+      # Verification also gives no verdict while the NFS server its units wait
+      # for is away. `for:` outlasts the hourly recheck, so a server that only
+      # rebooted does not fire this and one that stays away does.
       - alert: NixosVerifyStale
         expr: |
           (nixos_deploy_staged_timestamp_seconds - nixos_verify_timestamp_seconds > 21600)
           and nixos_deploy_pending_reboot == 0
-        for: 30m
+        for: 90m
         labels:
           severity: warning
         annotations:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/deployment#nixosverifystale"
-          summary: "{{ $labels.host }} is running a generation that activation verification never checked"
-          description: "A generation was activated over 6 hours ago and nixos-upgrade-verify has not recorded a result since. Either it is not running, or the generation was applied by hand. Check: systemctl status nixos-upgrade-verify.timer"
+          summary: "{{ $labels.host }} is running a generation that activation verification has not judged"
+          description: "A generation was activated over 6 hours ago and nixos-upgrade-verify has not recorded a result since. Either it is not running, or it is waiting for an NFS server that does not answer. Check: journalctl -u nixos-upgrade-verify.service, then systemctl status nixos-upgrade-verify.timer"
 
       # Loud on purpose. A host that reverts itself stops tracking the promoted
       # ref, and would otherwise announce that two days later as NixosDeployStale

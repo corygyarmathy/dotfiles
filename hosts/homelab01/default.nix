@@ -128,6 +128,10 @@ in
         # one that is always meant to be up.
         "srv-media.automount"
       ];
+      # homelab02 being away is not this host's new generation's fault.
+      nfs = {
+        inherit (config.cg.service.media-stack.storage.nfsClients) server units;
+      };
     };
 
     # Only announced until the boot freeze in #592 is understood: a BIOS update
