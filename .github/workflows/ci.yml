@@ -43,8 +43,9 @@ on:
     branches: [master]
   workflow_dispatch: # Allows manual triggering
 
-# Read-only, with no job opting out. `promote` moves `deploy` with a deploy key
-# over SSH rather than with `GITHUB_TOKEN` - see that job and ADR 0005.
+# Read-only, with no job opting out. `promote` moves `deploy` with a token from a
+# GitHub App of its own rather than with `GITHUB_TOKEN` - see that job and
+# ADR 0014.
 permissions:
   contents: read
 
@@ -376,12 +377,9 @@ jobs:
   # only thing that moves what the fleet runs (ADR 0001).
   #
   # NOTE: this job has no `contents: write`, and that is not an oversight. The
-  # `restrict-deploy-updates` ruleset lets nothing but the `ci-promote-deploy`
-  # deploy key update `refs/heads/deploy`, so the push below authenticates with
-  # that key over SSH and the workflow's read-only `GITHUB_TOKEN` is enough for
-  # everything else here. `GITHUB_TOKEN` could not have been the exception:
-  # GitHub refuses the GitHub Actions app as a bypass actor on a user-owned
-  # repository (ADR 0005).
+  # `restrict-deploy-updates` ruleset refuses `GITHUB_TOKEN`, and GitHub does not
+  # let a user-owned repository exempt it. The push authenticates as the promote
+  # App instead, which exists only for this job (ADR 0014).
   promote:
     name: promote to deploy
     runs-on: ubuntu-latest
@@ -392,6 +390,14 @@ jobs:
     if: >-
       !cancelled() && needs.gate.result == 'success'
       && github.event_name == 'push' && github.ref == 'refs/heads/master'
+    # Holds the App's private key and admits only runs on `master`, so a workflow
+    # edited on a branch cannot read it. Never move the key to a repository
+    # secret: those have no such limit.
+    environment:
+      name: deploy
+      # A deployment record would say "deployed" when a ref moved, hours before
+      # any host switches to it.
+      deployment: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -401,33 +407,48 @@ jobs:
           # left behind in the checkout's remote config either.
           persist-credentials: false
 
-      - name: Fast-forward deploy
+      # Without a private key the next step tries another way to authenticate,
+      # and its error is about that instead of the missing secret.
+      - name: Require the promote App's credentials
         env:
-          PROMOTE_DEPLOY_KEY: ${{ secrets.PROMOTE_DEPLOY_KEY }}
+          CLIENT_ID: ${{ vars.PROMOTE_APP_CLIENT_ID }}
+          HAS_PRIVATE_KEY: ${{ secrets.PROMOTE_APP_PRIVATE_KEY != '' }}
         run: |
           set -euo pipefail
-
-          # An absent secret would otherwise surface as an SSH auth failure
-          # against a ref nobody can push to - two layers away from the cause.
-          if [ -z "${PROMOTE_DEPLOY_KEY}" ]; then
-            echo "::error::PROMOTE_DEPLOY_KEY is empty - deploy cannot be promoted"
+          if [ -z "$CLIENT_ID" ]; then
+            echo "::error::PROMOTE_APP_CLIENT_ID is empty in the deploy environment - deploy cannot be promoted"
+            exit 1
+          fi
+          if [ "$HAS_PRIVATE_KEY" != true ]; then
+            echo "::error::PROMOTE_APP_PRIVATE_KEY is empty in the deploy environment - deploy cannot be promoted"
             exit 1
           fi
 
-          key="$(mktemp)"
-          trap 'rm -f "$key"' EXIT
-          printf '%s\n' "$PROMOTE_DEPLOY_KEY" >"$key"
-          chmod 600 "$key"
+      # With no `owner` or `repositories` the token covers this repository only.
+      # It is revoked when the job ends.
+      - name: Mint a token for the promote App
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PROMOTE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PROMOTE_APP_PRIVATE_KEY }}
+          permission-contents: write
 
-          # `accept-new` rather than `yes`: the runner image ships github.com in
-          # known_hosts, so this is normally a no-op, and failing the promotion
-          # over an image that stopped doing so would be a worse trade than
-          # trusting a first sighting here.
-          export GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+      - name: Fast-forward deploy
+        env:
+          PROMOTE_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          set -euo pipefail
+
+          # Git asks this helper for the token, so it is never in a URL, in an
+          # argument or in .git/config. The empty value drops any other helper.
+          # shellcheck disable=SC2016
+          helper='!f() { echo username=x-access-token; echo "password=$PROMOTE_TOKEN"; }; f'
 
           # Deliberately not a force push: if `deploy` has diverged from master,
           # something manual happened and it should fail loudly rather than
           # silently discard whatever is there.
-          git push "git@github.com:${{ github.repository }}.git" \
-            "${{ github.sha }}:refs/heads/deploy"
-          echo "::notice::deploy now at ${{ github.sha }}"
+          git -c credential.helper= -c "credential.helper=$helper" \
+            push "https://github.com/${GITHUB_REPOSITORY}.git" \
+            "${GITHUB_SHA}:refs/heads/deploy"
+          echo "::notice::deploy now at ${GITHUB_SHA}"

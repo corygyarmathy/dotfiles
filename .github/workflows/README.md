@@ -40,7 +40,7 @@ Lock updates auto-merge when green. Package updates do not by default - they cro
 
 Action bumps auto-merge without being read, which is a deliberate trade rather than laziness: the diff is a SHA, so review conveys nothing, and the safety comes from a 7-day `cooldown` instead - long enough that the ecosystem finds a compromised release before this repo consumes it, and short enough that nothing rots. Security updates bypass the cooldown by design. Majors are split into their own PR so a break is attributable to one action rather than a batch of six.
 
-That last point matters more here than it looks. `ci.yml` only ever runs three of the six pinned actions, so a bump to `upload-artifact`, `download-artifact` or `create-pull-request` goes green from a workflow that never executed it - see the invariant below.
+That last point matters more here than it looks. A pull request only ever runs three of the seven pinned actions, so a bump to `create-github-app-token`, `upload-artifact`, `download-artifact` or `create-pull-request` goes green from a workflow that never executed it - see the invariant below.
 
 ### Code scanning
 
@@ -100,15 +100,15 @@ Naming the shards rather than discovering them is what keeps that saving: discov
 
 **Never create a branch under `deploy/`.** Git stores refs as paths, so `deploy/my-branch` turns `refs/heads/deploy` into a directory and promotion fails with `directory file conflict` for as long as that branch exists. The `reserve-deploy-namespace` ruleset blocks this at the server; the failure is obscure enough to be worth naming twice.
 
-**`deploy` rejects non-fast-forward pushes, with zero bypass actors.** Not even an admin, `GITHUB_TOKEN`, or the deploy key in the next invariant can force-push or delete it. This is deliberate, and it means the recovery below requires temporarily relaxing a ruleset - there is no way around it from the client side.
+**`deploy` rejects non-fast-forward pushes, with zero bypass actors.** Not even an admin, `GITHUB_TOKEN`, or the promote App in the next invariant can force-push or delete it. This is deliberate, and it means the recovery below requires temporarily relaxing a ruleset - there is no way around it from the client side.
 
-**`deploy` accepts a push from exactly one identity, and it is not `GITHUB_TOKEN`.** The `restrict-deploy-updates` ruleset puts an `update` rule over `refs/heads/deploy` whose only bypass actor is `ci-promote-deploy`, a write deploy key, so `promote` pushes over SSH with the `PROMOTE_DEPLOY_KEY` secret and every PAT is refused - `FLAKE_UPDATE_TOKEN`, `AFK_AGENT_TOKEN`, and your own, since a fine-grained PAT acts as the repository owner and the owner is not on that list. `GITHUB_TOKEN` could not have been the exception: GitHub refuses the GitHub Actions app as a bypass actor on a **user-owned** repository (`422 Actor GitHub Actions integration must be part of the ruleset source or owner organization`) - the same organization-only shape as merge queues above, and the second time this repo has designed around it. It is a _second_ ruleset rather than a rule inside `protect-deploy` because a bypass belongs to the whole ruleset, and the invariant above has to stay true. [ADR 0005](../../docs/adr/0005-only-a-deploy-key-may-move-deploy.md) has the reasoning and the probes that ruled out the alternatives.
+**`deploy` accepts a push from exactly one identity, and it is not `GITHUB_TOKEN`.** The only bypass actor on the `restrict-deploy-updates` ruleset is the promote App, a GitHub App that exists for this one push. `promote` mints a token for it that is revoked when the job ends. Every PAT is refused, yours included, and so is the AFK runner's App: never put another App on that list, because a bypass covers everything that App does. It is a second ruleset because a bypass applies to a whole ruleset, and the invariant above has to stay true. [ADR 0014](../../docs/adr/0014-promote-moves-deploy-as-a-dedicated-github-app.md) has the reasoning. Until #215 closes, the deploy key this replaced is also still accepted, as the way back.
 
-**The deploy key does not close the workflow path to `deploy`, and is not meant to.** `PROMOTE_DEPLOY_KEY` is a repository secret, and a `pull_request` event runs the workflow file from the PR's head branch, so an edited `ci.yml` can still read it and push. That is why `.github/workflows/` stays on the AFK path denylist (`docs/agents/triage-labels.md`) even though every diff is reviewed before merge. What the ruleset closes is the short way - one `git push` from any write credential - not the long one.
+**The promote App's key lives in the `deploy` environment, never in the repository's secrets.** The environment admits only runs whose ref is `master`, so a workflow edited on a branch cannot read the key: a `pull_request` run has the ref `refs/pull/N/merge`. A repository secret has no such limit. Runs that execute `master`'s own workflows are admitted, `pull_request_target` and schedules included, so no job but `promote` may name this environment.
 
-**Two things have to move together to rotate that key.** The repository's deploy key and the `PROMOTE_DEPLOY_KEY` secret are separate objects, and replacing one without the other is a red `promote` on the next push to master. `gh api repos/{owner}/{repo}/keys` should list exactly one key, `ci-promote-deploy`; the `DeployKey` bypass names the actor _type_ rather than one key, so a second write key added later silently joins the bypass list.
+**That does not make workflow edits safe.** A workflow on a branch still runs with the repository's other secrets before anyone reviews it, and one that reaches `master` can use the App. That is why `.github/workflows/` stays on the AFK path denylist (`docs/agents/triage-labels.md`).
 
-**Promotion is deliberately not a force push.** `ci.yml` pushes without `--force`, so a `deploy` that has diverged fails the job loudly rather than silently discarding whatever is there. A red promote step is the pipeline working.
+**Promotion is deliberately not a force push.** `ci.yml` pushes without `--force`, so a `deploy` that has diverged, or a re-run of an older commit, fails the job loudly rather than discarding what is there or moving the fleet backwards. A red promote step is the pipeline working.
 
 **A build that failed on a download is retried once; nothing else is.** Every `nix build` in these workflows goes through [`.github/workflows/nix-build.sh`](nix-build.sh), which runs it a second time when Nix reports a failed cache download or an unreadable source archive, and leaves a warning on the run naming the error. A red job carrying that warning failed after a retry, so suspect the network before the tree. Any other failure, a flaky test included, is red the first time. The script says why it does not use `--fallback`.
 
@@ -124,7 +124,7 @@ Naming the shards rather than discovering them is what keeps that saving: discov
 
 **Not every check on a PR comes from this directory.** CodeQL runs as GitHub default setup, configured server-side, so `Analyze (actions|go|python)` and `CodeQL` appear on every PR with no corresponding file here. They are not required checks and cannot block a merge; `nixos ci` is still the only gate. See "Code scanning" above for how to read the config.
 
-**`nixos ci` passing does not mean a bumped action works.** `ci.yml` runs only `checkout`, `nix-installer-action` and `cachix-action`. `upload-artifact`, `download-artifact` and `create-pull-request` appear exclusively in `flake-update.yml` and `package-update.yml`, which are `schedule` + `workflow_dispatch` and never fire on a pull request. A green gate on those three is a check that tested something else. Expect the failure at 15:00 UTC the next day, and revert rather than debug forward.
+**`nixos ci` passing does not mean a bumped action works.** On a pull request `ci.yml` runs only `checkout`, `nix-installer-action` and `cachix-action`. `create-github-app-token` first runs in `promote`, after the merge, so a bad bump there is a red `promote` and a fleet that stays where it is until it is reverted. `upload-artifact`, `download-artifact` and `create-pull-request` appear exclusively in `flake-update.yml` and `package-update.yml`, which are `schedule` + `workflow_dispatch` and never fire on a pull request. A green gate on any of the four is a check that tested something else. Expect a failure in the last three at 15:00 UTC the next day, and revert rather than debug forward.
 
 ## Knowing whether it worked
 
@@ -163,7 +163,7 @@ git cherry origin/master origin/deploy | grep '^+'   # expect no output
 
 Any `+` line is a commit that exists _only_ on the deployment ref - stop and work out where it came from, because realigning would discard it.
 
-**Relax the rulesets - both of them.** GitHub → Settings → Rules → Rulesets → `protect-deploy` → Enforcement status → Disabled, and the same for `restrict-deploy-updates`. `protect-deploy` is what rejects the non-fast-forward; `restrict-deploy-updates` is what rejects _you_, since the push below comes from your own credential rather than from CI's deploy key. Prefer the UI: the API equivalent is a `PUT`, which replaces the whole ruleset, so a mistyped call is a rewrite rather than a toggle. `gh api repos/corygyarmathy/dotfiles/rulesets` lists them if you want the IDs.
+**Relax the rulesets - both of them.** GitHub → Settings → Rules → Rulesets → `protect-deploy` → Enforcement status → Disabled, and the same for `restrict-deploy-updates`. `protect-deploy` is what rejects the non-fast-forward; `restrict-deploy-updates` is what rejects _you_, since the push below comes from your own credential rather than from the promote App. Prefer the UI: the API equivalent is a `PUT`, which replaces the whole ruleset, so a mistyped call is a rewrite rather than a toggle. `gh api repos/corygyarmathy/dotfiles/rulesets` lists them if you want the IDs.
 
 **Push the ref, with an explicit lease** so the push aborts if the remote is not where you think it is. The target is `origin/master`, since that is what it would have been fast-forwarded to anyway:
 
@@ -171,7 +171,12 @@ Any `+` line is a commit that exists _only_ on the deployment ref - stop and wor
 git push --force-with-lease=deploy:<old-deploy-sha> origin origin/master:refs/heads/deploy
 ```
 
-**Re-enable both rulesets immediately.** An unprotected `deploy` is the real risk in this procedure, and it is the step easiest to forget once the pipeline goes green. Two rulesets means two chances to forget one; `gh api repos/corygyarmathy/dotfiles/rulesets --jq '.[] | "\(.name)\t\(.enforcement)"'` reads back all of them at once.
+**Re-enable both rulesets immediately.** An unprotected `deploy` is the real risk in this procedure, and it is the step easiest to forget once the pipeline goes green. Two rulesets means two chances to forget one; `gh api repos/corygyarmathy/dotfiles/rulesets --jq '.[] | "\(.name)\t\(.enforcement)"'` reads back all of them at once. Then check that the bypass lists are unchanged:
+
+```bash
+gh api repos/corygyarmathy/dotfiles/rulesets/20882477 --jq .bypass_actors   # protect-deploy: []
+gh api repos/corygyarmathy/dotfiles/rulesets/22613803 --jq .bypass_actors   # restrict-deploy-updates: the promote App
+```
 
 **Verify:**
 
@@ -181,6 +186,31 @@ git merge-base --is-ancestor origin/deploy origin/master && echo "deploy fast-fo
 ```
 
 **Prevention.** Don't force-push `master`. `protect-main` blocks it directly, so this only happens when the ruleset is deliberately relaxed.
+
+### `promote` cannot authenticate
+
+**Symptom.** `promote to deploy` is red, and not with a non-fast-forward rejection. `deploy` has not moved and the hosts stay on their current revision, so there is time: `NixosDeployStale` does not fire for this, because the hosts still upgrade, to the same revision.
+
+| The job says                                                  | Look at                                                                                                         |
+| ------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| the branch is not allowed to deploy to `deploy`               | the environment's branch rule, which must be the branch `master`                                                |
+| `PROMOTE_APP_CLIENT_ID` or `PROMOTE_APP_PRIVATE_KEY` is empty | `gh variable list --env deploy`, `gh secret list --env deploy`                                                  |
+| the token step fails                                          | the App is still installed on this repository, and the key has not been deleted from it                         |
+| `Cannot update this protected ref`                            | the App is on the bypass list of `restrict-deploy-updates`                                                      |
+| refused `without workflows permission`                        | [ADR 0014](../../docs/adr/0014-promote-moves-deploy-as-a-dedicated-github-app.md) on why that should not happen |
+
+Then re-run the newest `master` run: `gh run rerun <run-id> --failed`. It picks up the corrected settings.
+
+### Rotating the promote App's key
+
+An App can hold several keys, so the old one keeps working until the new one is proven. Nothing in the ruleset changes, because it names the App and not a key.
+
+1. App settings (GitHub -> Settings -> Developer settings -> GitHub Apps -> the promote App) -> Private keys -> Generate a private key.
+2. `gh secret set PROMOTE_APP_PRIVATE_KEY --env deploy < <file>.pem`, then delete the file. `--env` matters: without it the key becomes a repository secret that any branch's workflow can read.
+3. Re-run `promote` on the newest `master` run: `gh run rerun --job <job-id>`. It pushes the commit `deploy` is already at, which proves the key without moving anything.
+4. Delete the old key in the App's settings.
+
+If the key may have leaked, delete the old one before step 3. The cost is a red `promote` until the new one works.
 
 ### A host has stopped upgrading
 
