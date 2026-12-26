@@ -736,3 +736,252 @@ tests:
             exp_annotations:
               runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticbackupstale"
               summary: "Restic backup onedrive on homelab01 hasn't run in over 26 hours"
+
+  # DiskSmartUnhealthy, with the one label smartctl_exporter puts on the series.
+  - interval: 1m
+    input_series:
+      - series: 'smartctl_device_smart_status{job="smartctl",instance="homelab02:9633",device="sda"}'
+        values: "1x5 0x20"
+      - series: 'smartctl_device_smart_status{job="smartctl",instance="homelab02:9633",device="sdb"}'
+        values: "1x25"
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: DiskSmartUnhealthy
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: smartctl
+              instance: homelab02:9633
+              device: sda
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#disksmartunhealthy"
+              summary: "SMART health check failed"
+              description: "Disk sda on homelab02:9633 is reporting unhealthy"
+
+  # UnexpectedReboot. Times here are UTC; Perth is eight hours ahead. Each host
+  # is unreachable for a few minutes, then reports a new boot time.
+  #   afternoon  boots 18:02 Perth (10:02 UTC)
+  #   midday     boots 12:02 Perth (04:02 UTC), exempt when the window was read as UTC
+  #   nightly    boots 04:02 Perth (20:02 UTC), the scheduled reboot
+  #   late       boots 04:58 Perth (20:58 UTC), still up under 10 minutes at 05:00
+  - interval: 1m
+    input_series:
+      - series: 'node_boot_time_seconds{job="node",instance="afternoon:9100"}'
+        values: "0x599 _x2 36120x800"
+      - series: 'node_boot_time_seconds{job="node",instance="midday:9100"}'
+        values: "0x239 _x2 14520x1100"
+      - series: 'node_boot_time_seconds{job="node",instance="nightly:9100"}'
+        values: "0x1199 _x2 72120x100"
+      - series: 'node_boot_time_seconds{job="node",instance="late:9100"}'
+        values: "0x1255 _x2 75480x50"
+
+    alert_rule_test:
+      - eval_time: 246m
+        alertname: UnexpectedReboot
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              job: node
+              instance: midday:9100
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#unexpectedreboot"
+              summary: "midday:9100 rebooted unexpectedly"
+              description: "System booted 240 seconds ago (outside maintenance window)"
+      - eval_time: 606m
+        alertname: UnexpectedReboot
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              job: node
+              instance: afternoon:9100
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#unexpectedreboot"
+              summary: "afternoon:9100 rebooted unexpectedly"
+              description: "System booted 240 seconds ago (outside maintenance window)"
+      - eval_time: 1206m
+        alertname: UnexpectedReboot
+        exp_alerts: []
+      - eval_time: 1264m
+        alertname: UnexpectedReboot
+        exp_alerts: []
+
+  # ServiceCrashLooping.
+  #   unpackerr   starts crashing at 10m and retries every 10s
+  #   miniflux    crashed three times and recovered
+  #   sonarr      a container guard waiting out an NFS outage from 10m to 50m:
+  #               ContainerStuckStarting's case, during it and after it
+  #   radarr      a container that starts, runs briefly and crashes
+  - interval: 1m
+    input_series:
+      - series: 'node_systemd_service_restart_total{job="node",instance="homelab02:9100",name="unpackerr.service"}'
+        values: "0x9 0+6x80"
+      - series: 'node_systemd_service_restart_total{job="node",instance="homelab01:9100",name="miniflux.service"}'
+        values: "0x9 1 2 3x80"
+      - series: 'node_systemd_service_restart_total{job="node",instance="homelab01:9100",name="podman-sonarr.service"}'
+        values: "0x9 0+1x40 40x40"
+      - series: 'node_systemd_unit_state{job="node",instance="homelab01:9100",name="podman-sonarr.service",state="activating",type="notify"}'
+        values: "0x9 1x40 0x40"
+      - series: 'node_systemd_service_restart_total{job="node",instance="homelab01:9100",name="podman-radarr.service"}'
+        values: "0x59 0+2x30"
+      - series: 'node_systemd_unit_state{job="node",instance="homelab01:9100",name="podman-radarr.service",state="activating",type="notify"}'
+        values: "0x59 1 0 1 1 0 1 0 1 1 0 1 0 1 1 0 1 0 1 1 0 1 0 1 1 0 1 0 1 1 0 1"
+
+    alert_rule_test:
+      - eval_time: 15m
+        alertname: ServiceCrashLooping
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ServiceCrashLooping
+        exp_alerts: &unpackerr
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab02:9100
+              name: unpackerr.service
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#servicecrashlooping"
+              summary: "unpackerr.service keeps restarting on homelab02:9100"
+              description: "systemd has restarted unpackerr.service more than 5 times in 30 minutes. It never stays failed, so SystemdUnitFailed cannot see it. Check: journalctl -u unpackerr.service"
+      - eval_time: 49m
+        alertname: ServiceCrashLooping
+        exp_alerts: *unpackerr
+      - eval_time: 56m
+        alertname: ServiceCrashLooping
+        exp_alerts: *unpackerr
+      - eval_time: 65m
+        alertname: ServiceCrashLooping
+        exp_alerts: *unpackerr
+      - eval_time: 80m
+        alertname: ServiceCrashLooping
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab02:9100
+              name: unpackerr.service
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#servicecrashlooping"
+              summary: "unpackerr.service keeps restarting on homelab02:9100"
+              description: "systemd has restarted unpackerr.service more than 5 times in 30 minutes. It never stays failed, so SystemdUnitFailed cannot see it. Check: journalctl -u unpackerr.service"
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              name: podman-radarr.service
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#servicecrashlooping"
+              summary: "podman-radarr.service keeps restarting on homelab01:9100"
+              description: "systemd has restarted podman-radarr.service more than 5 times in 30 minutes. It never stays failed, so SystemdUnitFailed cannot see it. Check: journalctl -u podman-radarr.service"
+
+  # The textfile exporters. homelab02's gluetun file stops being written at
+  # 10m; its ZFS file stays current. A daily file is old by design.
+  - interval: 1m
+    input_series:
+      - series: 'node_textfile_mtime_seconds{job="node",instance="homelab02:9100",file="/var/lib/prometheus-node-exporter/gluetun.prom"}'
+        values: "0+60x10 600x140"
+      - series: 'node_textfile_mtime_seconds{job="node",instance="homelab02:9100",file="/var/lib/prometheus-node-exporter/zfs.prom"}'
+        values: "0+60x150"
+      - series: 'node_textfile_mtime_seconds{job="node",instance="homelab02:9100",file="/var/lib/prometheus-node-exporter/restic_backup_onedrive.prom"}'
+        values: "0x150"
+      - series: 'node_textfile_scrape_error{job="node",instance="homelab01:9100"}'
+        values: "0x20 1x130"
+      - series: 'node_textfile_scrape_error{job="node",instance="homelab02:9100"}'
+        values: "0x150"
+
+    alert_rule_test:
+      - eval_time: 60m
+        alertname: TextfileMetricsStale
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: TextfileMetricsStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab02:9100
+              file: /var/lib/prometheus-node-exporter/gluetun.prom
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#textfilemetricsstale"
+              summary: "An exporter has stopped updating on homelab02:9100"
+              description: "/var/lib/prometheus-node-exporter/gluetun.prom has not been written for over an hour. Its metrics still read as they did then, so the alerts built on them cannot fire."
+      - eval_time: 15m
+        alertname: TextfileScrapeError
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: TextfileScrapeError
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#textfilescrapeerror"
+              summary: "node_exporter cannot read a metrics file on homelab01:9100"
+              description: "Every metric in that file is missing, so the alerts built on them cannot fire. Check: journalctl -u prometheus-node-exporter"
+
+  # ZFS. homelab02 watches a pool and loses the metric at 10m; homelab01 runs
+  # no ZFS exporter, so its having no metric is not a fault.
+  - interval: 1m
+    input_series:
+      - series: 'node_systemd_unit_state{job="node",instance="homelab02:9100",name="zfs-health-exporter.timer",state="active",type=""}'
+        values: "1x40"
+      - series: 'node_systemd_unit_state{job="node",instance="homelab01:9100",name="journal-tail-exporter.timer",state="active",type=""}'
+        values: "1x40"
+      - series: 'zfs_pool_health{job="node",instance="homelab02:9100",pool="tank",state="ONLINE"}'
+        values: "1x10 _x30"
+
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ZfsMetricsMissing
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: ZfsMetricsMissing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              instance: homelab02:9100
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/zfs#zfsmetricsmissing"
+              summary: "No ZFS metrics from homelab02:9100"
+              description: "The ZFS exporter is enabled but reports no pool, so no other ZFS alert can fire. The pool may not be imported. Check: zpool status, journalctl -u zfs-health-exporter"
+
+  # Errors on one disk of an ONLINE pool whose own line is still clean.
+  - interval: 1m
+    input_series:
+      - series: 'zfs_device_checksum_errors{job="node",instance="homelab02:9100",pool="tank",device="tank"}'
+        values: "0x20"
+      - series: 'zfs_device_checksum_errors{job="node",instance="homelab02:9100",pool="tank",device="ata-A"}'
+        values: "7x20"
+      - series: 'zfs_device_read_errors{job="node",instance="homelab02:9100",pool="tank",device="ata-A"}'
+        values: "0x20"
+      - series: 'zfs_device_write_errors{job="node",instance="homelab02:9100",pool="tank",device="ata-A"}'
+        values: "3x20"
+
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ZfsChecksumErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab02:9100
+              pool: tank
+              device: ata-A
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/zfs#zfschecksumerrors"
+              summary: "ZFS checksum errors on pool tank"
+              description: "ata-A in pool tank on homelab02:9100 has 7 checksum errors. Check: zpool status -v tank"
+      - eval_time: 10m
+        alertname: ZfsIOErrors
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab02:9100
+              pool: tank
+              device: ata-A
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/zfs#zfsioerrors"
+              summary: "ZFS I/O errors on pool tank"
+              description: "ata-A in pool tank on homelab02:9100 has 3 read or write errors. Check: zpool status -v tank"

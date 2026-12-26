@@ -24,7 +24,7 @@ groups:
 
       # SMART disk health
       - alert: DiskSmartUnhealthy
-        expr: smartctl_device_smart_healthy != 1
+        expr: smartctl_device_smart_status != 1
         for: 5m
         labels:
           severity: critical
@@ -87,6 +87,54 @@ groups:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#systemdunitfailed"
           summary: "Systemd unit failed on {{ $labels.instance }}"
           description: "Unit {{ $labels.name }} has been in failed state for 5+ minutes.{{ if $labels.tail }}\n\nRecent journal output:\n{{ $labels.tail }}{{ else }} No journal output was captured - check journalctl -u {{ $labels.name }}.{{ end }}"
+
+      # A service that crashes slowly enough never reaches systemd's start limit
+      # (5 starts in 10 seconds unless set), so it restarts forever and is never
+      # `failed`. Only automatic restarts count, not deploys. The 5m half clears
+      # the alert soon after the restarts stop.
+      #
+      # A container that has only been activating is ContainerStuckStarting's
+      # case: its guard restarts every minute while the NFS mount is down. The
+      # `for:` is longer than both the 5m half and the time that exclusion takes
+      # to apply, so such a container never fires this as well.
+      - alert: ServiceCrashLooping
+        expr: |
+          increase(node_systemd_service_restart_total[30m]) > 5
+          and increase(node_systemd_service_restart_total[5m]) > 0
+          unless on (instance, name)
+            min_over_time(node_systemd_unit_state{name=~"podman-.+[.]service",state="activating"}[10m]) == 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#servicecrashlooping"
+          summary: "{{ $labels.name }} keeps restarting on {{ $labels.instance }}"
+          description: "systemd has restarted {{ $labels.name }} more than 5 times in 30 minutes. It never stays failed, so SystemdUnitFailed cannot see it. Check: journalctl -u {{ $labels.name }}"
+
+      # node_exporter serves a textfile until something replaces it, so an
+      # exporter that hangs or loses its timer leaves its last good values in
+      # place. Listed are the files rewritten every few minutes whose metrics
+      # carry no timestamp of their own. `for:` outlasts the first run after a
+      # boot, when the file is as old as the time the host was off.
+      - alert: TextfileMetricsStale
+        expr: time() - node_textfile_mtime_seconds{file=~".+/(zfs|gluetun|download_root_canary)[.]prom"} > 3600
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#textfilemetricsstale"
+          summary: "An exporter has stopped updating on {{ $labels.instance }}"
+          description: "{{ $labels.file }} has not been written for over an hour. Its metrics still read as they did then, so the alerts built on them cannot fire."
+
+      - alert: TextfileScrapeError
+        expr: node_textfile_scrape_error == 1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/node#textfilescrapeerror"
+          summary: "node_exporter cannot read a metrics file on {{ $labels.instance }}"
+          description: "Every metric in that file is missing, so the alerts built on them cannot fire. Check: journalctl -u prometheus-node-exporter"
 
       # High memory usage. RAM alone is not actionable on a ZFS host: the ARC
       # grows into free memory and is reported as used, not available, so
@@ -274,16 +322,15 @@ groups:
 
       # Unexpected reboot detection
       #
-      # The excluded window must match the rebootWindow in hosts/*/default.nix
-      # (04:00-05:00, enforced by nixos-upgrade itself): a scheduled kernel
-      # reboot inside it is expected maintenance, not an incident. This used
-      # to exclude 20:00-20:59 from an older upgrade schedule and paged for
-      # every planned nightly reboot until it was noticed.
+      # The excluded window must match the rebootWindow in hosts/*/default.nix:
+      # 04:00-05:00 in Perth, which is hour 20 in UTC all year, and hour() is
+      # always UTC. It is the hour the host booted that counts, so a scheduled
+      # reboot late in the window stays excluded after the window ends.
       - alert: UnexpectedReboot
         expr: |
-          (time() - node_boot_time_seconds) < 600 
+          (time() - node_boot_time_seconds) < 600
           and changes(node_boot_time_seconds[1h]) > 0
-          and (hour() < 4 or hour() >= 5)
+          unless hour(node_boot_time_seconds) == 20
         for: 1m
         labels:
           severity: info
@@ -325,6 +372,20 @@ groups:
 
   - name: zfs
     rules:
+      # Every other rule in this group is silent without metrics. The exporter's
+      # timer is what says a host should have them.
+      - alert: ZfsMetricsMissing
+        expr: |
+          group by (instance) (node_systemd_unit_state{name="zfs-health-exporter.timer"})
+          unless on (instance) zfs_pool_health
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/zfs#zfsmetricsmissing"
+          summary: "No ZFS metrics from {{ $labels.instance }}"
+          description: "The ZFS exporter is enabled but reports no pool, so no other ZFS alert can fire. The pool may not be imported. Check: zpool status, journalctl -u zfs-health-exporter"
+
       # ZFS pool health - fires if pool is not ONLINE. DEGRADED and FAULTED
       # are excluded here because they have their own, more specific alerts
       # below; without the exclusion a single degraded disk fired two alerts
@@ -348,7 +409,7 @@ groups:
         annotations:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/zfs#zfspooldegraded"
           summary: "ZFS pool {{ $labels.pool }} is DEGRADED on {{ $labels.instance }}"
-          description: "Pool {{ $labels.pool }} is degraded - one or more devices have failed. Check 'zpool status {{ $labels.pool }}' for details."
+          description: "Pool {{ $labels.pool }} is degraded - a disk is failing. The runbook says what this pool can survive. Check: zpool status -v {{ $labels.pool }}"
 
       # ZFS pool faulted (data loss possible)
       - alert: ZfsPoolFaulted
@@ -363,25 +424,25 @@ groups:
 
       # ZFS checksum errors (data corruption indicator)
       - alert: ZfsChecksumErrors
-        expr: zfs_pool_checksum_errors > 0
+        expr: zfs_device_checksum_errors > 0
         for: 5m
         labels:
           severity: warning
         annotations:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/zfs#zfschecksumerrors"
           summary: "ZFS checksum errors on pool {{ $labels.pool }}"
-          description: 'Pool {{ $labels.pool }} on {{ $labels.instance }} has {{ $value }} checksum errors - run "zpool scrub {{ $labels.pool }}" and check disk health'
+          description: "{{ $labels.device }} in pool {{ $labels.pool }} on {{ $labels.instance }} has {{ $value }} checksum errors. Check: zpool status -v {{ $labels.pool }}"
 
       # ZFS read/write errors
       - alert: ZfsIOErrors
-        expr: zfs_pool_read_errors > 0 or zfs_pool_write_errors > 0
+        expr: zfs_device_read_errors > 0 or zfs_device_write_errors > 0
         for: 5m
         labels:
           severity: warning
         annotations:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/zfs#zfsioerrors"
           summary: "ZFS I/O errors on pool {{ $labels.pool }}"
-          description: "Pool {{ $labels.pool }} on {{ $labels.instance }} has I/O errors (read: {{ $value }}) - check disk health"
+          description: "{{ $labels.device }} in pool {{ $labels.pool }} on {{ $labels.instance }} has {{ $value }} read or write errors. Check: zpool status -v {{ $labels.pool }}"
 
       # ZFS scrub errors (corruption found during scrub)
       - alert: ZfsScrubErrors
@@ -461,17 +522,6 @@ groups:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/tunnel-and-probes#cloudflaretunnelservicefailed"
           summary: "cloudflared-tunnel.service has failed"
           description: "The systemd service is in failed state{{ if $labels.tail }}.\n\nRecent tunnel output:\n{{ $labels.tail }}{{ else }} - check logs with: journalctl -u cloudflared-tunnel.{{ end }}"
-
-      # Service restarting frequently (crash loop)
-      - alert: CloudflareTunnelCrashLoop
-        expr: rate(cloudflared_tunnel_server_restarts[15m]) > 0
-        for: 5m
-        labels:
-          severity: warning
-        annotations:
-          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/tunnel-and-probes#cloudflaretunnelcrashloop"
-          summary: "Cloudflare Tunnel is restarting frequently"
-          description: "The tunnel has restarted {{ $value }} times in the last 15 minutes - check for stability issues"
   - name: backups
     rules:
       # A restic job succeeds with an old dump, so ResticBackupFailed cannot see

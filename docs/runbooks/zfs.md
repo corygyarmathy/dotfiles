@@ -1,50 +1,102 @@
 # ZFS pool
 
-The pool (`tank`) lives on homelab02 only: two 4TB HDDs in a mirror, mounted
-at `/srv/media`, exported over NFS to homelab01, backed up offsite via restic.
+The pool (`tank`) lives on homelab02 only: two 4TB HDDs, each its own
+top-level device, mounted at `/srv/media` and exported over NFS to homelab01.
 Metrics come from the `zfs-health-exporter` textfile collector. If a
 pool-level alert fired alone, its checksum/I/O symptom alerts are inhibited -
 by design.
 
-## ZfsPoolDegraded
+**There is no redundancy.** Data is striped over both disks, so losing either
+one probably loses the whole pool. ZFS can detect damage to a file but has no
+second copy to repair it from.
 
-**Severity:** critical (buzzes) · **Fires when:** the pool is DEGRADED - one
-mirror member has failed but the pool still serves data.
+**There is no backup either.** `/srv/media` is in no restic job. That is
+accepted: it is all media that can be downloaded again. Service state is in
+`/srv/arr` on the OS disk, which is backed up (see [backups.md](backups.md)).
+
+## Replacing a disk
+
+This only works while the old disk can still be read, so act on the first
+warning. ZFS copies from the old disk to the new one, and both have to be
+connected until it finishes. The new disk must be at least as large.
+
+1. `ssh homelab02 zpool status -v tank` names the disk. Match its serial number
+   to the label on the drive before unplugging anything.
+2. Connect the new disk alongside the old one and find it in
+   `/dev/disk/by-id/`.
+3. `sudo zpool replace tank <old-device> /dev/disk/by-id/<new-device>`.
+   `zpool status tank` shows progress; expect hours. Do not remove the old disk
+   until it has gone from that output.
+4. `zpool status -v tank` lists any file that could not be read. Delete those
+   and download them again, then `sudo zpool clear tank` and
+   `sudo zpool scrub tank`.
+5. Update the disk IDs in the pool notes in `hosts/homelab02/default.nix`.
+
+If the old disk no longer answers, there is nothing to copy from: see
+[ZfsPoolFaulted](#zfspoolfaulted).
+
+## ZfsMetricsMissing
+
+**Severity:** warning · **Fires when:** a host runs the ZFS exporter but has
+reported no pool for 10 minutes. No other ZFS alert can fire until it does.
 
 ### Do now
 
-- `ssh homelab02 zpool status -v tank` - it names the failed device and why.
-- Order/beg/borrow a replacement 4TB drive same-day. You are one disk failure
-  from data loss while degraded.
+- `ssh homelab02 zpool status tank`. "no such pool" means it is not imported:
+  `systemctl status zfs-import-tank`, and check both disks are visible in
+  `/dev/disk/by-id/`.
+- If the pool is fine, the exporter is not:
+  `journalctl -u zfs-health-exporter -n 20`. It fails, and removes its old
+  metrics, whenever it cannot read the pool.
 
 ### Fix
 
-- `zpool replace tank <failed-device> /dev/disk/by-id/<new-device>`, then let
-  resilver finish (hours for 4TB; `zpool status` shows progress).
-- Afterwards: clear the old SMART alert if one fired, confirm scrub passes,
-  and note whether SMART warned before the death (if not, tighten thresholds).
+- Pool missing: as [ZfsPoolFaulted](#zfspoolfaulted).
+- Output it does not recognise, after a ZFS update: fix the script in
+  `modules/services/monitoring/monitoring.nix`.
+
+## ZfsPoolDegraded
+
+**Severity:** critical (buzzes) · **Fires when:** the pool is DEGRADED. With no
+redundancy this means a disk has had too many errors but still answers. A disk
+that is gone takes the pool down instead.
+
+### Do now
+
+- `ssh homelab02 zpool status -v tank` - it names the disk and why.
+- Get a replacement drive of 4TB or more the same day. The disk being readable
+  is the only thing keeping the pool alive.
+- Copy off anything you would mind downloading again.
+
+### Fix
+
+- [Replace the disk](#replacing-a-disk).
+- Afterwards: confirm a scrub passes, and note whether SMART warned first.
 
 ## ZfsPoolFaulted
 
-**Severity:** critical · **Fires when:** the pool is FAULTED - data loss may
-have occurred. This is the worst alert in the fleet.
+**Severity:** critical · **Fires when:** the pool is FAULTED: a disk is missing
+or unreadable. Unless it comes back, the pool is lost.
 
 ### Do now
 
 - Stop. Do not run destructive commands. `zpool status -v tank` and
-  `zpool import` (if unimported) to see what is visible.
-- Check both disks physically present/spinning: `ls -l /dev/disk/by-id/`.
-- If both members show ONLINE-ish but the pool faulted, try
-  `zpool clear tank` then `zpool import tank` - power events can fault a pool
-  that is actually intact.
+  `sudo zpool import` (if unimported) to see what is visible.
+- Check both disks are present: `ls -l /dev/disk/by-id/`. A cable, a port or
+  a power event looks the same as a dead disk, and is recoverable. Reseat and
+  swap cables before deciding the disk is dead.
 
 ### Fix
 
-- Recoverable (transient): import + scrub + breathe.
-- Real failure of both members: restore from backups. Restic snapshots exist
-  on homelab01's cross-server repo AND OneDrive; the restore procedure is
-  restic's, pointed at whichever copy survives. Verify what you restored
-  before declaring victory.
+- Both disks visible again: `sudo zpool clear tank`, or
+  `sudo zpool import tank` if it is not imported. Then scrub, and replace the
+  disk if it was the cause.
+- One disk really dead: the pool cannot be repaired or restored.
+    1. Create it again on two good disks with the commands in
+       `hosts/homelab02/default.nix`, with the new disk IDs.
+    2. `sudo systemctl restart nas-directory-setup` rebuilds the directory tree.
+    3. Reboot homelab02, so every service sees the new pool, then download the
+       media again.
 
 ## ZfsPoolUnhealthy
 
@@ -53,39 +105,45 @@ ONLINE that isn't DEGRADED/FAULTED (SUSPENDED, UNAVAIL, REMOVED...).
 
 ### Do now
 
-- `ssh homelab02 zpool status -v tank`. SUSPENDED usually means I/O hung -
-  often a dying cable/controller or the host nearly out of memory.
+- `ssh homelab02 zpool status -v tank`. SUSPENDED means I/O to the pool has
+  stopped, which here can be a single lost disk: check the disk, its cable and
+  the controller. The command itself may hang.
 - UNAVAIL after a reboot means an import problem: check
-  `journalctl -u zfs-import-cache`, and that `/etc/hostid` matches
+  `journalctl -u zfs-import-tank`, and that `/etc/hostid` matches
   (networking.hostId in the config).
 
 ### Fix
 
-- SUSPENDED: fix the underlying I/O path, then `zpool clear tank`.
+- SUSPENDED: fix the underlying I/O path, then `sudo zpool clear tank`.
+- Disk gone for good: as [ZfsPoolFaulted](#zfspoolfaulted).
 
 ## ZfsChecksumErrors / ZfsIOErrors
 
-**Severity:** warning · **Fires when:** the pool accumulates checksum or
-read/write errors. These are counters since import - nonzero is always worth
-understanding.
+**Severity:** warning · **Fires when:** a disk, or the pool as a whole, has
+checksum or read/write errors. The alert names the device. These are counters
+since the last import or `zpool clear` - nonzero is always worth understanding.
 
 ### Do now
 
-- `ssh homelab02 zpool status -v tank` shows which disk and how many.
-- One disk accumulating errors while its mirror partner stays clean = that
-  disk is failing. Start [DiskSmartUnhealthy](node.md#disksmartunhealthy)
+- `ssh homelab02 zpool status -v tank` shows the counts for each disk, and any
+  file that is damaged. ZFS cannot repair those: delete them and download them
+  again.
+- One disk accumulating errors while the other stays clean = that disk is
+  probably failing. Start [DiskSmartUnhealthy](node.md#disksmartunhealthy)
   thinking even if SMART still says healthy.
 
 ### Fix
 
-- Errors confined to one disk: replace it (see Degraded runbook).
+- Errors confined to one disk: check its cable, then
+  [replace it](#replacing-a-disk) while it still reads.
 - Errors on both / no pattern: cables/controller first, then scrub to force
-  full reads: `zpool scrub tank`.
+  full reads: `sudo zpool scrub tank`.
+- The alert clears after `sudo zpool clear tank`, which resets the counters.
 
 ## ZfsScrubErrors
 
-**Severity:** warning · **Fires when:** the last completed scrub repaired or
-found errors.
+**Severity:** warning · **Fires when:** the last completed scrub found errors it
+could not repair.
 
 ### Do now
 
@@ -95,8 +153,8 @@ found errors.
 
 ### Fix
 
-- As above - single-disk pattern means replace; clean repair counts on both
-  disks after a power event can be ignored once.
+- As above - errors on a single disk mean replace it. Delete the damaged files
+  and download them again; the next clean scrub clears the alert.
 
 ## ZfsScrubOverdue
 

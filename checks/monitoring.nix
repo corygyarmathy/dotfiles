@@ -235,6 +235,13 @@
 
           retry(node_up, timeout=timedelta(seconds=180))
 
+      with subtest("restart counts are exported"):
+          # Off by default in node_exporter, and ServiceCrashLooping reads them.
+          def restarts_exported(_):
+              return bool(query('node_systemd_service_restart_total{name="prometheus.service"}'))
+
+          retry(restarts_exported, timeout=timedelta(seconds=120))
+
       with subtest("alertmanager's delivery counters are scraped under the host's name"):
           # AlertPushFailing reads these. Alertmanager registers the counter
           # per integration at startup, so the push lane's series exists at 0
