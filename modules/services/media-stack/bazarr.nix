@@ -2,7 +2,7 @@
 # Automatically downloads subtitles for movies and TV shows
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:6767
+# 1. Access web UI at https://bazarr.<domain>
 # 2. Configure subtitle providers (OpenSubtitles, Subscene, etc.)
 # 3. Connect to Sonarr: Settings -> Sonarr -> http://sonarr:8989
 # 4. Connect to Radarr: Settings -> Radarr -> http://radarr:7878
@@ -67,7 +67,7 @@ in
         "${stack.configPath}/bazarr:/config"
         "${stack.dataPath}:/data"
       ];
-      ports = [ "${toString cfg.port}:6767" ];
+      ports = [ "127.0.0.1:${toString cfg.port}:6767" ];
       extraOptions = [
         "--pull=newer"
         "--network=arr-network"
@@ -79,8 +79,5 @@ in
       after = [ "podman-network-arr.service" ];
       requires = [ "podman-network-arr.service" ];
     };
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

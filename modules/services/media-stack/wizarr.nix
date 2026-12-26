@@ -2,7 +2,7 @@
 # Manages user invitations for Jellyfin
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:5690
+# 1. Access web UI at https://invite.<domain>
 # 2. Connect to Jellyfin:
 #    - URL: http://host.containers.internal:8096 (or http://hostname:8096)
 #    - API key from Jellyfin Dashboard -> API Keys
@@ -66,7 +66,7 @@ in
       volumes = [
         "${stack.configPath}/wizarr:/data/database"
       ];
-      ports = [ "${toString cfg.port}:5690" ];
+      ports = [ "127.0.0.1:${toString cfg.port}:5690" ];
       extraOptions = [
         "--pull=newer"
         "--network=arr-network"
@@ -79,8 +79,5 @@ in
       after = [ "podman-network-arr.service" ];
       requires = [ "podman-network-arr.service" ];
     };
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

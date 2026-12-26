@@ -13,7 +13,7 @@
 # - Manual inclusion/exclusion overrides for one-off items
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:6246
+# 1. Access web UI at https://maintainerr.<domain>
 #
 # 2. Connect Media Server (Settings -> Media Server):
 #    - Select Jellyfin
@@ -135,7 +135,7 @@ in
       volumes = [
         "${stack.configPath}/maintainerr:/opt/data"
       ];
-      ports = [ "${toString cfg.port}:6246" ];
+      ports = [ "127.0.0.1:${toString cfg.port}:6246" ];
       extraOptions = [
         "--pull=newer"
         "--network=arr-network"
@@ -162,8 +162,5 @@ in
       after = [ "podman-network-arr.service" ];
       requires = [ "podman-network-arr.service" ];
     };
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

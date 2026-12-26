@@ -2,7 +2,7 @@
 # Allows users to request movies and TV shows
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:5055
+# 1. Access web UI at https://requests.<domain>
 # 2. Connect to Jellyfin:
 #    - URL: http://host.containers.internal:8096 (or http://hostname:8096)
 #    - Sign in with Jellyfin admin account
@@ -76,7 +76,7 @@ in
       volumes = [
         "${stack.configPath}/seerr:/app/config"
       ];
-      ports = [ "${toString cfg.port}:5055" ];
+      ports = [ "127.0.0.1:${toString cfg.port}:5055" ];
       extraOptions = [
         "--init"
         "--pull=newer"
@@ -91,8 +91,5 @@ in
       after = [ "podman-network-arr.service" ];
       requires = [ "podman-network-arr.service" ];
     };
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

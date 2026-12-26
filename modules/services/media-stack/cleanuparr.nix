@@ -13,7 +13,7 @@
 # - Notifications on strike or removal
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:11011
+# 1. Access web UI at https://cleanuparr.<domain>
 #
 # 2. Add Download Client (Settings -> Download Clients):
 #    - Name: qBittorrent
@@ -147,7 +147,7 @@ in
         # Mount custom blacklist file
         "${./blacklist_custom}:/config/blacklist_custom:ro"
       ];
-      ports = [ "${toString cfg.port}:${toString cfg.port}" ];
+      ports = [ "127.0.0.1:${toString cfg.port}:${toString cfg.port}" ];
       extraOptions = [
         "--pull=newer"
         "--network=arr-network"
@@ -162,8 +162,5 @@ in
       after = [ "podman-network-arr.service" ];
       requires = [ "podman-network-arr.service" ];
     };
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }
