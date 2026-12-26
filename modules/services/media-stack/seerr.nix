@@ -47,6 +47,10 @@ in
       port = cfg.port;
       # Users browse and search constantly; the admin profile throttles them.
       rateLimitProfile = "media";
+      loginPaths = [
+        "/api/v1/auth/local"
+        "/api/v1/auth/jellyfin"
+      ];
     };
 
     # Require media-stack infrastructure

@@ -72,6 +72,16 @@ in
     cg.publish.miniflux = {
       subdomain = "rss";
       port = cfg.port;
+      loginPaths = [
+        "/login"
+        "/accounts/ClientLogin" # Google Reader API clients
+      ];
+      # The API also takes the account's password, on every request. Away from
+      # home, use an API token, which goes in a header of its own.
+      refuseFromInternet = ''
+        path /v1/*
+        header_regexp Authorization (?i)^basic
+      '';
     };
 
     cg.service.backup.postgresqlTables.miniflux = "feeds";

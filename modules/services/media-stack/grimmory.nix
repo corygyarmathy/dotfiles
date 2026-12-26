@@ -327,7 +327,7 @@ in
       };
     };
 
-    # Caddy and cloudflared on homelab01 proxy to this port across the LAN.
+    # Caddy on homelab01 proxies to this port across the LAN.
     networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

@@ -11,6 +11,12 @@
 # contribute to themselves - this module keeps no list of its own. See
 # modules/nixos/publish.nix.
 #
+# WHO REACHES IT:
+# Everyone. LAN clients connect directly; the internet arrives through
+# cloudflared, which dials this proxy over loopback (ADR 0016). Access rules,
+# rate limits and the address services see all use `client_ip`, which is the
+# visitor on either path.
+#
 # Prerequisites:
 # - Domain DNS managed by Cloudflare
 # - Cloudflare API token with Zone:DNS:Edit permissions
@@ -51,56 +57,83 @@ let
   # in packages/caddy-with-plugins (see the header comment above).
   caddyWithPlugins = pkgs.caddy-with-plugins;
 
-  # Rate limiting profiles for different service types
-  rateLimitProfiles = {
-    # Media services - users click around frequently, load many thumbnails
-    media = ''
-      rate_limit {
-        zone media_general {
-          key {remote_host}
-          events 1000    # 1000 requests per 10 min = ~100/min
-          window 10m
-        }
-      }
+  # Who counts as local: the LAN, this host by its LAN address, and containers
+  # on arr-network. Tested with `client_ip`, never `remote_ip`: the tunnel
+  # dials Caddy from loopback, so by `remote_ip` every visitor from the
+  # internet is 127.0.0.1.
+  #
+  # Loopback is left out on purpose. A request whose `client_ip` is loopback
+  # came through the tunnel without naming its visitor, so it is refused or
+  # limited like any stranger's.
+  localRanges = "${fleet.lan.cidr} 10.89.0.0/24 192.168.0.0/16";
 
-      # API endpoints still need some protection but higher limits
-      @api_paths {
-        path /api/* /rest/*
-      }
-      rate_limit @api_paths {
-        zone media_api {
-          key {remote_host}
-          events 500     # 500 requests per minute
-          window 1m
-        }
-      }
-    '';
-
-    # Admin services - less traffic, stricter limits
-    admin = ''
-      rate_limit {
-        zone admin_general {
-          key {remote_host}
-          events 300
-          window 10m
-        }
-      }
-
-      @api_paths {
-        path /api/* /rest/*
-      }
-      rate_limit @api_paths {
-        zone admin_api {
-          key {remote_host}
-          events 100
-          window 1m
-        }
-      }
-    '';
-
-    # No rate limiting (for trusted or low-risk services)
-    none = "";
+  # Requests one client may make to one service per minute, by profile. A
+  # ceiling on floods and scans rather than a shaper: a page of posters or one
+  # load of Home Assistant's frontend is hundreds of requests at once. The
+  # window is short so that a client that trips it is let back in quickly.
+  volumeLimits = {
+    media = 1200;
+    admin = 300;
+    none = null;
   };
+
+  # Zones are named after the service because the plugin keeps one set of
+  # counters per zone name across the whole server: a name shared by two
+  # vhosts is one budget shared by both.
+  #
+  # An IPv6 visitor is counted by its /56. Anyone can get a /48, which holds
+  # 65,536 networks of /64: counted by those, one visitor has that many budgets
+  # and can fill Caddy's memory with their buffers. It holds only 256 of /56.
+  # Where a provider gives homes a /64 each, neighbours share a budget.
+  #
+  # Local clients are exempt. Services call each other through this proxy, so
+  # Seerr signing its users in to Jellyfin would spend one client's logins.
+  mkRateLimit =
+    {
+      subdomain,
+      rateLimitProfile,
+      loginPaths,
+      ...
+    }:
+    let
+      events = volumeLimits.${rateLimitProfile};
+      # Most of these services also answer with a trailing slash, which Caddy
+      # treats as a different path.
+      paths = lib.concatMap (
+        path: [ path ] ++ lib.optional (!lib.hasSuffix "*" path) "${path}/"
+      ) loginPaths;
+      volumeZone = lib.optionalString (events != null) ''
+        zone ${subdomain}_volume {
+          match {
+            not client_ip ${localRanges}
+          }
+          key {client_ip}
+          ipv6_prefix 56
+          events ${toString events}
+          window 1m
+        }
+      '';
+      loginZone = lib.optionalString (loginPaths != [ ]) ''
+        zone ${subdomain}_login {
+          match {
+            method POST
+            path ${lib.concatStringsSep " " paths}
+            not client_ip ${localRanges}
+          }
+          key {client_ip}
+          ipv6_prefix 56
+          events 20
+          window 5m
+        }
+      '';
+    in
+    lib.optionalString (volumeZone + loginZone != "") ''
+      rate_limit {
+        ${volumeZone}
+        ${loginZone}
+        log_key
+      }
+    '';
 
   # Helper to create a reverse proxy virtual host with TLS
   # Each service gets its own cert via DNS-01 challenge
@@ -113,40 +146,51 @@ let
       port,
       upstream,
       localOnly,
-      rateLimitProfile,
+      refuseFromInternet,
       extraConfig,
       proxyExtraConfig,
       # `probe` and `probePath` are the monitoring consumer's business.
       ...
-    }:
+    }@svc:
     {
       "${subdomain}.${domain}" = {
         extraConfig = ''
           ${lib.optionalString (!localOnly) ''
-            # Security headers
+            # `?` fills in what the service left unset: several send stricter
+            # values of their own, and a second copy of a header is a conflict.
             header {
-              X-Frame-Options "SAMEORIGIN" # Prevent clickjacking
-              X-Content-Type-Options "nosniff" # Prevent MIME sniffing
-              X-XSS-Protection "1; mode=block" # Enable XSS filter
-              Referrer-Policy "strict-origin-when-cross-origin" # Referrer policy
-              # HSTS - enables after TLS is confirmed working
-              Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+              ?X-Frame-Options "SAMEORIGIN"
+              ?X-Content-Type-Options "nosniff"
+              ?Referrer-Policy "strict-origin-when-cross-origin"
+              >Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
             }
 
-            # Apply rate limiting based on profile
-            ${rateLimitProfiles.${rateLimitProfile}}
+            ${mkRateLimit svc}
+
+            ${lib.optionalString (refuseFromInternet != "") ''
+              @refused {
+                not client_ip ${localRanges}
+                ${refuseFromInternet}
+              }
+              respond @refused "Access denied" 403
+            ''}
           ''}
 
           ${lib.optionalString localOnly ''
             # Restrict to local network only
-            @denied not remote_ip ${fleet.lan.cidr} 10.89.0.0/24 192.168.0.0/16 127.0.0.1
+            @denied not client_ip ${localRanges}
             respond @denied "Access denied" 403
           ''}
 
+          # Several services send their scripts uncompressed, and away from
+          # home those cross the house's upload link. Responses that are
+          # already encoded pass through untouched.
+          encode zstd gzip
+
           reverse_proxy ${upstream}:${toString port} {
             header_up Host {host}
-            header_up X-Real-IP {remote_host}
-            header_up X-Forwarded-For {remote_host}
+            header_up X-Real-IP {client_ip}
+            header_up X-Forwarded-For {client_ip}
             header_up X-Forwarded-Proto {scheme}
             ${proxyExtraConfig}
           }
@@ -184,9 +228,6 @@ in
       default = true;
       description = "Open firewall for HTTP (80) and HTTPS (443)";
     };
-
-    # Future: Options for exposing to internet
-    # tunnel.enable = lib.mkEnableOption "Cloudflare Tunnel for external access";
   };
 
   config = lib.mkIf cfg.enable {
@@ -232,6 +273,20 @@ in
           dns cloudflare {env.CF_API_TOKEN}
           resolvers 1.1.1.1
         }
+
+        # cloudflared connects from loopback and names the visitor in
+        # Cf-Connecting-Ip, which Cloudflare's edge overwrites, so a visitor
+        # cannot choose it. From any other address the header is ignored.
+        servers {
+          trusted_proxies static 127.0.0.1/32 ::1/128
+          client_ip_headers Cf-Connecting-Ip
+        }
+
+        # The default log only carries errors, and a refused request is logged
+        # as information. The `key` field is the client's address.
+        log rate_limit {
+          include http.handlers.rate_limit
+        }
       '';
 
       # One vhost per published service. The registry is contributed to by
@@ -253,10 +308,21 @@ in
 
     # Caddy systemd service configuration
     systemd.services.caddy = {
+      # nixpkgs stops restarting Caddy after 10 starts in 4 hours. A flood that
+      # keeps reaching MemoryMax would then take every service down until
+      # someone started it by hand.
+      startLimitIntervalSec = lib.mkForce 0;
+
       serviceConfig = {
         # Load Cloudflare token as environment variable
         # The file should contain: CF_API_TOKEN=your-token-here
         EnvironmentFile = cfg.cloudflareTokenFile;
+
+        # The rate limiter keeps a buffer for every visitor it has seen in the
+        # last minutes, so a flood from many addresses grows without bound.
+        # Ordinary use is well under 100 MB; past this, Caddy restarts rather
+        # than taking the host's memory.
+        MemoryMax = "1G";
 
         # Caddy needs to read the token file
         SupplementaryGroups = [ config.users.groups.keys.name or "keys" ];

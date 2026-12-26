@@ -80,6 +80,16 @@ in
     cg.publish.wallabag = {
       subdomain = "read";
       port = cfg.port;
+      loginPaths = [
+        "/login_check"
+        "/oauth/v2/token" # the apps and the browser extension
+      ];
+      # It takes the password by GET as well, which no client needs and the
+      # login limit does not count.
+      refuseFromInternet = ''
+        path /oauth/v2/token /oauth/v2/token/
+        not method POST
+      '';
     };
 
     cg.service.backup.postgresqlTables.wallabag = "wallabag_entry";

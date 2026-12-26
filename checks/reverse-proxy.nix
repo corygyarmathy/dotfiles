@@ -44,9 +44,14 @@
                 }).encode()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
+                # Stricter than the proxy's own value, as miniflux's is.
+                if self.path == "/strict":
+                    self.send_header("X-Frame-Options", "DENY")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
                 self.wfile.write(body)
+
+            do_POST = do_GET
 
             def log_message(self, *args):
                 pass
@@ -114,7 +119,22 @@
         public = {
           port = backendPort;
           localOnly = false;
-          rateLimitProfile = "media";
+          rateLimitProfile = "admin";
+          loginPaths = [ "/login" ];
+          # As miniflux's API is.
+          refuseFromInternet = ''
+            path /v1/*
+            header_regexp Authorization (?i)^basic
+          '';
+          extraConfig = "tls internal";
+        };
+
+        # A second one with the same profile, to show the two do not share a
+        # budget.
+        other = {
+          port = backendPort;
+          localOnly = false;
+          rateLimitProfile = "admin";
           extraConfig = "tls internal";
         };
       };
@@ -125,15 +145,19 @@
       };
     };
 
-  testScript = ''
+  testScript = { nodes, ... }: ''
     import json
+
+    # A LAN client: it dials the VM's own LAN address, so that is also the
+    # address Caddy sees it come from. Loopback is the tunnel's side.
+    LAN = "${nodes.machine.networking.primaryIPAddress}"
 
     # --resolve rather than a Host header: the vhosts are matched on SNI, and
     # -H 'Host:' does not set it. -k because the certificate is issued by
     # Caddy's own CA, which is the whole point of `tls internal` here.
-    def curl(host, args="", path="/"):
-        return "curl -sk {} --resolve {}:443:127.0.0.1 https://{}{}".format(
-            args, host, host, path
+    def curl(host, args="", path="/", address=LAN):
+        return "curl -sk {} --resolve {}:443:{} https://{}{}".format(
+            args, host, address, host, path
         )
 
     def get(host, path="/"):
@@ -165,12 +189,16 @@
         # actually wrong. Waiting on a real handshake is the readiness signal;
         # the port is only the start of one.
         #
-        # Both vhosts, because Caddy issues their certificates independently
-        # and either one can be the straggler.
+        # Every vhost, because Caddy issues their certificates independently
+        # and any one can be the straggler.
         #
         # Without -f, so this waits on TLS alone and does not quietly double as
         # an assertion about the response.
-        for host in ["internal.example.test", "public.example.test"]:
+        for host in [
+            "internal.example.test",
+            "public.example.test",
+            "other.example.test",
+        ]:
             machine.wait_until_succeeds(curl(host, "-o /dev/null"), timeout=60)
 
     with subtest("a LAN-only service routes to its backend"):
@@ -203,6 +231,133 @@
         # or disappearing rather than as anything failing outright.
         response = headers_of("internal.example.test")
         assert "x-frame-options" not in response, response
+
+    with subtest("a header the service sets itself is neither replaced nor doubled"):
+        response = machine.succeed(
+            curl("public.example.test", "-o /dev/null -D -", "/strict")
+        ).lower()
+        assert response.count("x-frame-options") == 1, response
+        assert "x-frame-options: deny" in response, response
+
+    # The tunnel path (ADR 0016). cloudflared cannot run here, but all Caddy
+    # sees of it is a connection from loopback carrying Cf-Connecting-Ip, so
+    # that is what these requests are. Addresses are from the documentation
+    # ranges, and each subtest has its own so that no budget carries over.
+    def visitor(ip, host="public.example.test", args="", path="/"):
+        return curl(host, f"-H 'Cf-Connecting-Ip: {ip}' {args}", path, "127.0.0.1")
+
+    # Status codes of n requests, as a list. One curl process with a globbed
+    # URL, since hundreds of separate handshakes would outlast the window.
+    def statuses(ip, n, host="public.example.test", args="", path="/"):
+        return machine.succeed(
+            visitor(ip, host, f"-o /dev/null -w '%{{http_code}}\\n' {args}", f"{path}?n=[1-{n}]")
+        ).split()
+
+    with subtest("the service sees the visitor's address, not the tunnel's"):
+        headers = json.loads(machine.succeed(visitor("203.0.113.1", args="-f")))["headers"]
+        assert headers["x-forwarded-for"] == "203.0.113.1", headers
+        assert headers["x-real-ip"] == "203.0.113.1", headers
+
+    with subtest("a visitor is limited, on its own budget and per service"):
+        codes = statuses("203.0.113.2", 310)
+        assert codes.count("200") == 300, codes
+        assert codes.count("429") == 10, codes
+        machine.succeed(visitor("203.0.113.3", args="-f"))
+        machine.succeed(visitor("203.0.113.2", "other.example.test", "-f"))
+
+    with subtest("a refused visitor is named in the log"):
+        machine.wait_until_succeeds(
+            "journalctl -u caddy -o cat | grep 'rate limit exceeded' | grep -F 203.0.113.2",
+            timeout=30,
+        )
+
+    with subtest("password guessing hits a far lower limit"):
+        codes = statuses("203.0.113.4", 25, args="-X POST", path="/login")
+        assert codes.count("200") == 20, codes
+        assert codes.count("429") == 5, codes
+        # A trailing slash is the same login to the service, so to the limit.
+        assert statuses("203.0.113.4", 1, args="-X POST", path="/login/") == ["429"]
+        # The rest of the service still answers, and so does the login page.
+        machine.succeed(visitor("203.0.113.4", args="-f"))
+        machine.succeed(visitor("203.0.113.4", args="-f", path="/login"))
+
+    with subtest("an IPv6 visitor cannot escape a limit by changing network"):
+        # Each request comes from a different /64 of one /56.
+        codes = [
+            machine.succeed(
+                visitor(
+                    f"2001:db8:0:{n:x}::1",
+                    args="-X POST -o /dev/null -w '%{http_code}'",
+                    path="/login",
+                )
+            )
+            for n in range(1, 26)
+        ]
+        assert codes.count("200") == 20, codes
+        assert codes.count("429") == 5, codes
+        # The next network is another visitor.
+        machine.succeed(visitor("2001:db8:0:100::1", args="-f -X POST", path="/login"))
+
+    with subtest("a flood that restarts caddy cannot keep it down"):
+        limit = machine.succeed("systemctl show caddy -P StartLimitIntervalUSec").strip()
+        assert limit == "0", limit
+
+    with subtest("a refused route is refused to the internet only"):
+        code = "-o /dev/null -w '%{http_code}'"
+        basic = f"{code} -H 'Authorization: basic dTpw'"
+        assert machine.succeed(visitor("203.0.113.7", args=basic, path="/v1/me")) == "403"
+        # Neither the rest of the API nor the rest of the service is affected.
+        assert machine.succeed(visitor("203.0.113.7", args=code, path="/v1/me")) == "200"
+        assert machine.succeed(visitor("203.0.113.7", args=basic)) == "200"
+        assert machine.succeed(curl("public.example.test", basic, "/v1/me")) == "200"
+
+    with subtest("a LAN client is not limited"):
+        codes = machine.succeed(
+            curl("public.example.test", "-o /dev/null -w '%{http_code}\\n'", "/?n=[1-310]")
+        ).split()
+        assert set(codes) == {"200"}, codes
+
+    with subtest("a LAN-only service refuses a visitor from the internet"):
+        # The tunnel has no route to one. If it ever gets one, loopback must
+        # not be what lets the visitor in.
+        code = machine.succeed(
+            visitor("203.0.113.5", "internal.example.test", "-o /dev/null -w '%{http_code}'")
+        )
+        assert code == "403", code
+
+    with subtest("a tunnel request that names no visitor is not local"):
+        # What arrives if Cloudflare ever stops sending the header.
+        code = machine.succeed(
+            curl("internal.example.test", "-o /dev/null -w '%{http_code}'", address="127.0.0.1")
+        )
+        assert code == "403", code
+        codes = machine.succeed(
+            curl(
+                "public.example.test",
+                "-o /dev/null -w '%{http_code}\\n'",
+                "/?n=[1-310]",
+                "127.0.0.1",
+            )
+        ).split()
+        assert codes.count("429") == 10, codes
+
+    with subtest("only loopback may name the visitor"):
+        # From the LAN the header is a client's claim. If it were believed,
+        # this service would see 203.0.113.6.
+        body = json.loads(machine.succeed(
+            curl("public.example.test", "-f -H 'Cf-Connecting-Ip: 203.0.113.6'")
+        ))
+        assert body["headers"]["x-forwarded-for"] == LAN, body
+
+    with subtest("a response the service left uncompressed is compressed"):
+        response = machine.succeed(
+            curl(
+                "public.example.test",
+                "-f -o /dev/null -D - -H 'Accept-Encoding: gzip'",
+                "/?" + "x" * 1000,
+            )
+        ).lower()
+        assert "content-encoding: gzip" in response, response
 
     with subtest("an unconfigured host is not routed anywhere"):
         machine.fail(curl("nothing-here.example.test", "-f"))

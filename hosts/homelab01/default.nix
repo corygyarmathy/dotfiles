@@ -572,8 +572,8 @@ in
   #
   # `localOnly` defaults to true, so this list is the complete answer to "what
   # is exposed", and forgetting to add something here fails closed. Anything
-  # named below is also in the Cloudflare tunnel's ingress, which is what
-  # actually carries the traffic.
+  # named below is also in the Cloudflare tunnel's ingress, which carries the
+  # traffic to this host's Caddy (ADR 0016).
   cg.publish = {
     jellyfin.localOnly = false;
     seerr.localOnly = false; # requests.
@@ -619,6 +619,7 @@ in
       upstream = storage.address;
       localOnly = false; # readers need external access
       rateLimitProfile = "media";
+      loginPaths = [ "/api/v1/auth/login" ];
     };
   };
 

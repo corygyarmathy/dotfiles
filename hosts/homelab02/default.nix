@@ -359,8 +359,8 @@ in
     # -------------------------------------------------------------------------
     # Grimmory lives here rather than with the other reading services on
     # homelab01, because it needs the library on local disk: over NFS it loses
-    # UI file operations and its BookDrop watcher stops firing. Caddy and the
-    # Cloudflare tunnel on homelab01 proxy across to it.
+    # UI file operations and its BookDrop watcher stops firing. Caddy on
+    # homelab01 proxies across to it.
     grimmory = {
       enable = true;
       diskType = "LOCAL"; # /srv/media is the local ZFS pool on this host

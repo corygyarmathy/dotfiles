@@ -50,6 +50,10 @@ in
     cg.publish.audiobookshelf = {
       port = cfg.port;
       rateLimitProfile = "media"; # streams audio, chapter by chapter
+      loginPaths = [
+        "/login"
+        "/audiobookshelf/login" # its default base path, answered as well
+      ];
     };
 
     # Require media-stack infrastructure

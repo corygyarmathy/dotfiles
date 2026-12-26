@@ -41,6 +41,7 @@ in
     cg.publish.wizarr = {
       subdomain = "invite";
       port = cfg.port;
+      loginPaths = [ "/login" ];
     };
 
     # Require media-stack infrastructure

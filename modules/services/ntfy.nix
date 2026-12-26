@@ -79,10 +79,11 @@ in
         base-url = "https://${cfg.subdomain}.${config.cg.fleet.domain}";
         listen-http = "127.0.0.1:${toString cfg.port}";
 
-        # We sit behind Caddy, which already terminates TLS and applies its
-        # own rate limiting; ntfy's rate limits stay at their generous
-        # defaults rather than fighting the bridge's retry behaviour during
-        # an alert storm - that is exactly when delivery matters most.
+        # Take the visitor's address from Caddy, so that ntfy's own limits,
+        # failed logins included, count each client separately. They stay at
+        # their generous defaults rather than fighting the bridge's retry
+        # behaviour during an alert storm - that is exactly when delivery
+        # matters most.
         behind-proxy = true;
 
         # Topics are effectively passwords: nobody may publish or subscribe
