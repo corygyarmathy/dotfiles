@@ -985,3 +985,84 @@ tests:
               runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/zfs#zfsioerrors"
               summary: "ZFS I/O errors on pool tank"
               description: "ata-A in pool tank on homelab02:9100 has 3 read or write errors. Check: zpool status -v tank"
+
+  # The restore test's two alerts. On its latest run onedrive's autobrr test
+  # failed and its postgresql test passed. cross-server last ran as the series
+  # starts, and its postgresql test has never run.
+  - interval: 4m
+    input_series:
+      - series: 'restic_restore_test_success{job="node",instance="homelab01:9100",host="homelab01",restic_job="onedrive",test="autobrr"}'
+        values: "0+0x3000"
+      - series: 'restic_restore_test_last_run_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01",restic_job="onedrive",test="autobrr"}'
+        values: "0+240x3000"
+      - series: 'restic_restore_test_success{job="node",instance="homelab01:9100",host="homelab01",restic_job="onedrive",test="postgresql"}'
+        values: "1+0x3000"
+      - series: 'restic_restore_test_last_run_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01",restic_job="onedrive",test="postgresql"}'
+        values: "0+240x3000"
+      - series: 'restic_restore_test_success{job="node",instance="homelab01:9100",host="homelab01",restic_job="cross-server",test="autobrr"}'
+        values: "1+0x3000"
+      - series: 'restic_restore_test_last_run_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01",restic_job="cross-server",test="autobrr"}'
+        values: "0+0x3000"
+      # Added by a deploy, seen here at a realistic clock: 0 must not wait
+      # eight days.
+      - series: 'restic_restore_test_last_run_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01",restic_job="cross-server",test="postgresql"}'
+        values: "_x2900 0+0x100"
+
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ResticRestoreTestFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: onedrive
+              test: autobrr
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticrestoretestfailed"
+              summary: "Restoring autobrr from the onedrive backup of homelab01 failed"
+              description: "The backup may not hold usable data for it, even if its jobs succeed. Check: journalctl -u restic-restore-test-onedrive.service"
+      # Eight days, to the minute.
+      - eval_time: 11520m
+        alertname: ResticRestoreTestStale
+        exp_alerts: []
+      - eval_time: 11540m
+        alertname: ResticRestoreTestStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: cross-server
+              test: autobrr
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticrestoreteststale"
+              summary: "Restoring autobrr from the cross-server backup of homelab01 has not been tested in over 8 days"
+              description: "This includes a new test that has never run. Run it: systemctl start restic-restore-test-cross-server.service"
+      - eval_time: 11640m
+        alertname: ResticRestoreTestStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: cross-server
+              test: autobrr
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticrestoreteststale"
+              summary: "Restoring autobrr from the cross-server backup of homelab01 has not been tested in over 8 days"
+              description: "This includes a new test that has never run. Run it: systemctl start restic-restore-test-cross-server.service"
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: cross-server
+              test: postgresql
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticrestoreteststale"
+              summary: "Restoring postgresql from the cross-server backup of homelab01 has not been tested in over 8 days"
+              description: "This includes a new test that has never run. Run it: systemctl start restic-restore-test-cross-server.service"

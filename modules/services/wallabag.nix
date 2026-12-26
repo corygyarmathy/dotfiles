@@ -54,6 +54,7 @@ in
 {
   # Reads config.cg.fleet, so it declares it - see modules/nixos/fleet.nix.
   imports = [
+    ./backup-restore-test.nix
     ../nixos/fleet.nix
     ../nixos/publish.nix
   ];
@@ -80,6 +81,8 @@ in
       subdomain = "read";
       port = cfg.port;
     };
+
+    cg.service.backup.postgresqlTables.wallabag = "wallabag_entry";
 
     sops = {
       # Database password — group-owned by postgres so wallabag-db-setup can

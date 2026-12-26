@@ -551,6 +551,26 @@ groups:
         annotations:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticbackupstale"
           summary: "Restic backup {{ $labels.restic_job }} on {{ $labels.host }} hasn't run in over 26 hours"
+      # Both jobs can succeed for months and save nothing usable (#585).
+      - alert: ResticRestoreTestFailed
+        expr: restic_restore_test_success == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticrestoretestfailed"
+          summary: "Restoring {{ $labels.test }} from the {{ $labels.restic_job }} backup of {{ $labels.host }} failed"
+          description: "The backup may not hold usable data for it, even if its jobs succeed. Check: journalctl -u restic-restore-test-{{ $labels.restic_job }}.service"
+      # Weekly, with a day to spare. A test that has never run reads 0.
+      - alert: ResticRestoreTestStale
+        expr: time() - restic_restore_test_last_run_timestamp_seconds > 691200
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticrestoreteststale"
+          summary: "Restoring {{ $labels.test }} from the {{ $labels.restic_job }} backup of {{ $labels.host }} has not been tested in over 8 days"
+          description: "This includes a new test that has never run. Run it: systemctl start restic-restore-test-{{ $labels.restic_job }}.service"
   - name: deploy
     rules:
       # A non-zero exit does not tell you which generation is running.
