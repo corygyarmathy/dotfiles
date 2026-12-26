@@ -121,10 +121,10 @@ in
       };
     };
 
-    # Trust the Podman bridge interface so the container can reach host services
-    # (PostgreSQL at 10.88.0.1). podman0 is a local virtual bridge — nothing
-    # external can inject traffic onto it, so trusting it fully is safe.
-    networking.firewall.trustedInterfaces = [ "podman0" ];
+    # PostgreSQL at 10.88.0.1 is the one host service the container uses.
+    networking.firewall.interfaces.podman0.allowedTCPPorts = [
+      config.services.postgresql.settings.port
+    ];
 
     # PostgreSQL must listen on the Podman bridge interface so the container
     # can connect. The default bridge gateway (10.88.0.1) is the host address
