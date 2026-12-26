@@ -500,6 +500,7 @@ in
 
   # Not a VM either; the file says why a headless compositor is enough.
   quickshell-loads = import ./quickshell-loads.nix { inherit pkgs self; };
+  reboot-on-panic = import ./reboot-on-panic.nix { inherit pkgs self inputs; };
   # Not a VM: whether recyclarr can read its configuration needs no server.
   recyclarr-config = import ./recyclarr-config.nix { inherit pkgs self; };
   reverse-proxy = testLib.mkTest ./reverse-proxy.nix;

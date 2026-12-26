@@ -42,6 +42,7 @@
   "publish",
   "push-canary",
   "quickshell-loads",
+  "reboot-on-panic",
   "recyclarr-config",
   "reverse-proxy",
   "secrets",
