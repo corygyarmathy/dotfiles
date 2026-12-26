@@ -87,8 +87,22 @@
     # CMonitor::resources()), since the patch would still apply but be dead.
     # https://github.com/corygyarmathy/dotfiles/issues/406
     # https://github.com/hyprwm/Hyprland/issues/16370
+    #
+    # TEMPORARY: moving a finger on the touchscreen after the touched monitor
+    # went away (lid closed while docked) most likely dereferences a null
+    # monitor in CInputManager::onTouchMove and ends the session. The patch is
+    # the Touch.cpp half of an upstream PR that was closed unmerged because its
+    # author was not vouched. Delete it once upstream's onTouchMove checks the
+    # monitor in all three branches. Again no guard: that fix, or any move of
+    # the file (main already has it at src/input/Touch.cpp), stops the patch
+    # applying and the xps15 build fails. If only the file moved, rebase it.
+    # https://github.com/corygyarmathy/dotfiles/issues/570
+    # https://github.com/hyprwm/Hyprland/pull/16488
     hyprland = prev.hyprland.overrideAttrs (old: {
-      patches = (old.patches or [ ]) ++ [ ./hyprland-skip-modeless-monitor-blur-refresh.patch ];
+      patches = (old.patches or [ ]) ++ [
+        ./hyprland-skip-modeless-monitor-blur-refresh.patch
+        ./hyprland-touch-move-without-monitor.patch
+      ];
     });
 
     # TEMPORARY: nixpkgs now checks that a Python application's pname matches
