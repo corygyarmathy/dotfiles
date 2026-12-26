@@ -97,6 +97,9 @@ let
     # client. From the configuration, because a failed automount makes a
     # client's mount table look like an owner's.
     OWNER="''${OWNER:-${if stack.storage.type == "local" then "1" else "0"}}"
+    # 1 when the store is a ZFS pool, so any other filesystem there is the OS
+    # disk showing through a pool that is not mounted.
+    ON_ZFS=${if config.cg.service.nas-storage.enable then "1" else "0"}
     TMP_FILE="$METRICS_FILE.tmp"
 
     mkdir -p "$METRICS_DIR"
@@ -138,12 +141,13 @@ let
       printf '%s' "$entry"
     }
 
-    # Whether the covering filesystem is the store itself. On the owner, any
-    # real local filesystem (homelab02's ZFS); never an NFS mount or an
-    # automount trigger. On a client, only the NFS mount - anything else is
+    # Whether the covering filesystem is the store itself. On the owner, ZFS
+    # where nas-storage says there is a pool and any real local filesystem
+    # otherwise; never an NFS mount or an automount trigger. On a client, only the NFS mount - anything else is
     # the bare mountpoint underneath a mount that is down.
     store_fs() {
       if [ "$OWNER" = 1 ]; then
+        [ "$ON_ZFS" = 0 ] || [ "$1" = zfs ] || return 1
         case "$1" in
           nfs|nfs4|autofs|"") return 1 ;;
           *) return 0 ;;

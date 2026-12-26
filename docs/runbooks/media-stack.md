@@ -52,7 +52,9 @@ emptying it. What is promised is that it will not be _quietly_ empty.
   NFS server unreachable - the stat sees the same ENOENT as a wiped root) the
   exporter publishes 1 and logs why; a dead mount server pages through its
   own systemd/ZFS/node-reachability alerts instead, and `TargetDown`
-  inhibition keeps the noise down. A hung stat (hard-mounted NFS, `intr` on
+  inhibition keeps the noise down. The same goes for homelab02 without its
+  pool: `nas-directory-setup.service` fails, and the canary ignores
+  the OS disk underneath. A hung stat (hard-mounted NFS, `intr` on
   this fleet) is bounded by `timeout(1)`, reported as unconfirmed, and has
   the same story. If this alert fired alongside the mount's own alerts, start
   with the mount.

@@ -79,12 +79,15 @@ in
     # ========================================================================
     systemd.services.nas-directory-setup = {
       description = "Create NAS directory structure on ZFS pool";
-      after = [ "zfs.target" ];
+      after = [
+        "zfs.target"
+        "zfs-mount.service"
+      ];
       requires = [ "zfs.target" ];
       wantedBy = [ "multi-user.target" ];
 
       unitConfig = {
-        RequiresMountsFor = cfg.poolPath; # blocks until path is actually mounted
+        RequiresMountsFor = cfg.poolPath;
       };
 
       serviceConfig = {
@@ -104,6 +107,14 @@ in
         ''
           # Wait for ZFS to fully settle
           sleep 2
+
+          # RequiresMountsFor cannot see a ZFS mount, which has no unit. Without
+          # the pool this would build the tree on the OS disk, and downloads and
+          # the NFS export would follow it there.
+          if ! ${pkgs.util-linux}/bin/mountpoint -q "${cfg.poolPath}"; then
+            echo "${cfg.poolPath} is not a mountpoint; is the pool imported?" >&2
+            exit 1
+          fi
 
           # Ensure the pool root is group-traversable
           # ZFS defaults to 0700 on the mountpoint which blocks
