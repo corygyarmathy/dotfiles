@@ -21,8 +21,8 @@ failed. The notification names the job (`cross-server` / `onedrive`) and host.
 
 ### Do now
 
-- `ssh <host> systemctl status restic-<job>.service`
-- `journalctl -u restic-<job>.service -n 100` - the tail usually says it all:
+- `ssh <host> systemctl status restic-backups-<job>.service`
+- `journalctl -u restic-backups-<job>.service -n 100` - the tail usually says it all:
   lock contention (two jobs overlapping), network/sftp failure to the peer,
   rclone quota/auth failure for onedrive.
 
@@ -36,7 +36,7 @@ failed. The notification names the job (`cross-server` / `onedrive`) and host.
 
 ### Fix
 
-- Transient (network/lock): `systemctl start restic-<job>.service` after the
+- Transient (network/lock): `systemctl start restic-backups-<job>.service` after the
   cause clears and confirm success.
 - Auth/quota: fix credentials in sops (`backups/*` keys), re-run.
 - If a repo is corrupted (`restic check` fails), restore-from-the-other-copy
@@ -52,7 +52,7 @@ stale only if nothing was recorded; a nightly timer missing once still logs).
 
 - `ssh <host> systemctl list-timers 'restic-*'` - last/next trigger times.
 - Timer dead vs service never finishing (a hung rclone upload shows as stale,
-  not failed): `journalctl -u restic-<job>.service --since yesterday | tail`.
+  not failed): `journalctl -u restic-backups-<job>.service --since yesterday | tail`.
 - Is the machine even awake/up overnight? Correlate with UnexpectedReboot /
   TargetDown history.
 

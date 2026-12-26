@@ -640,3 +640,46 @@ tests:
       - eval_time: 420m
         alertname: DigitalGardenSyncStale
         exp_alerts: []
+
+  # Restic's two alerts, as Prometheus stores the series: `job` is the scrape
+  # job on every textfile metric, so the backup has to be named by another
+  # label. One job failed on its latest run, the other stopped running.
+  - interval: 1m
+    input_series:
+      - series: 'restic_backup_last_run_success{job="node",instance="homelab01:9100",host="homelab01",restic_job="onedrive"}'
+        values: "0+0x1600"
+      - series: 'restic_backup_last_run_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01",restic_job="onedrive"}'
+        values: "0+0x1600"
+      - series: 'restic_backup_last_run_success{job="node",instance="homelab01:9100",host="homelab01",restic_job="cross-server"}'
+        values: "1+0x1600"
+      - series: 'restic_backup_last_run_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01",restic_job="cross-server"}'
+        values: "0+60x1600"
+
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: ResticBackupFailed
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: onedrive
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticbackupfailed"
+              summary: "Restic backup onedrive failed on homelab01"
+      - eval_time: 1560m
+        alertname: ResticBackupStale
+        exp_alerts: []
+      - eval_time: 1570m
+        alertname: ResticBackupStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: onedrive
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticbackupstale"
+              summary: "Restic backup onedrive on homelab01 hasn't run in over 26 hours"
