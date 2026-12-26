@@ -42,6 +42,7 @@
   "publish",
   "push-canary",
   "quickshell-loads",
+  "recyclarr-config",
   "reverse-proxy",
   "secrets",
   "upgrade-verify",

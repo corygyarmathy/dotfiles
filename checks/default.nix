@@ -482,6 +482,8 @@ in
 
   # Not a VM either; the file says why a headless compositor is enough.
   quickshell-loads = import ./quickshell-loads.nix { inherit pkgs self; };
+  # Not a VM: whether recyclarr can read its configuration needs no server.
+  recyclarr-config = import ./recyclarr-config.nix { inherit pkgs self; };
   reverse-proxy = testLib.mkTest ./reverse-proxy.nix;
 
   # Also not a VM: sops leaves the key structure and the recipient list
