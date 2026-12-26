@@ -135,6 +135,15 @@ let
         description = "Time to run daily backup for this repo (24h format). Defaults to the global schedule.";
       };
 
+      restoreTestSchedule = mkOption {
+        type = types.str;
+        default = "Sat 11:00";
+        description = ''
+          When to run the weekly restore test of this repo (systemd OnCalendar
+          format). See backup-restore-test.nix.
+        '';
+      };
+
       retention = {
         daily = mkOption {
           type = types.int;

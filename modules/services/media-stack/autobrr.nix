@@ -24,6 +24,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 
@@ -37,6 +38,7 @@ in
   imports = [
     ../../nixos/publish.nix
     ../backup.nix
+    ../backup-restore-test.nix
   ];
 
   options.cg.service.autobrr = {
@@ -59,6 +61,29 @@ in
       # The copies autobrr makes of its own database before a migration.
       # restic keeps the history already.
       extraExclude = [ "/var/lib/private/autobrr/*.backup" ];
+
+      restoreTests.autobrr = {
+        paths = [ "/var/backup/autobrr/autobrr.db" ];
+        script = ''
+          query() {
+            ${lib.getExe pkgs.sqlite} ./var/backup/autobrr/autobrr.db "$1"
+          }
+
+          result="$(query 'PRAGMA integrity_check')" || true
+          if [ "$result" != ok ]; then
+            echo "integrity_check: $result" >&2
+            exit 1
+          fi
+
+          # Without either of these it announces nothing and grabs nothing.
+          for table in filter indexer; do
+            if [ "$(query "SELECT EXISTS (SELECT 1 FROM $table)")" != 1 ]; then
+              echo "$table has no rows" >&2
+              exit 1
+            fi
+          done
+        '';
+      };
     };
 
     # Require media-stack infrastructure

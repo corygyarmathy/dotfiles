@@ -205,6 +205,8 @@ in
         onedrive = {
           repository = "rclone:onedrive:backups/homelab/${hostName}";
           schedule = "03:00";
+          # After the cross-server test, not alongside it.
+          restoreTestSchedule = "Sat 13:00";
         };
       };
     };

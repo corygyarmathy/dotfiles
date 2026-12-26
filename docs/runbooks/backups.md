@@ -21,6 +21,15 @@ Metrics per job/repo: `restic_backup_last_run_success` and
 `..._last_run_timestamp_seconds`. The PostgreSQL dump has its own:
 `postgresql_dump_last_success_timestamp_seconds`, 0 if there is no good dump.
 
+Every Saturday `restic-restore-test-<job>.service` restores part of the newest
+snapshot in each of homelab01's repositories (11:00 cross-server, 13:00 offsite)
+and checks that it is usable. It restores into
+`/var/lib/restic-restore-test-<job>`, which it empties afterwards, and cannot
+reach the live services. Each service's module says what is tested
+(`cg.service.backup.restoreTests`). homelab02 has no tests yet. The metrics are
+`restic_restore_test_success` and
+`restic_restore_test_last_run_timestamp_seconds`, 0 if the test has never run.
+
 ## ResticBackupFailed
 
 **Severity:** warning · **Fires when:** the last run of a named backup job
@@ -97,6 +106,56 @@ snapshots have stopped advancing.
   resolves within minutes of a good dump.
 - The next restic job takes the new dump offsite. To not wait for it:
   `systemctl start restic-backups-onedrive.service`.
+
+## ResticRestoreTestFailed
+
+**Severity:** warning · **Fires when:** the last weekly restore test could not
+restore usable data for the service it names, from the repository it names. The
+backup jobs can be healthy throughout: they do not look at what they save.
+
+The live service is not affected. Treat that service as having no backup in that
+repository until this passes.
+
+### Do now
+
+- `ssh homelab01 journalctl -u restic-restore-test-<job>.service -n 100`. The
+  unit itself reads as successful unless it timed out, so look for `FAILED` and
+  the lines above it:
+
+| The log says                             | Meaning                                                                                                                                         |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `has no data in the snapshot`            | The path is missing, empty, or a symlink. For autobrr, first check `backup-sqlite-autobrr.service`: a failed copy leaves only `autobrr.prev.db` |
+| `integrity_check:` something but `ok`    | The database is damaged. Run the same check on the live one                                                                                     |
+| `did not load cleanly`, `unexpected end` | The PostgreSQL dump is incomplete                                                                                                               |
+| `has no rows`                            | It restored, but the table is empty. Expected only if the service holds nothing                                                                 |
+| `snapshot is over 26 hours old`          | No backup last night: see ResticBackupStale                                                                                                     |
+| `could not read the repository`          | Network or credentials: see ResticBackupFailed                                                                                                  |
+| It stops part-way                        | Cut off after 2 hours. Tests that had not finished are reported as failed too                                                                   |
+
+### Dig deeper
+
+- Is the other repository's test passing? If so, that copy is good.
+- Find the last good snapshot: `restic-<job> snapshots`, then follow the restore
+  section below for the service, and stop before it replaces anything.
+
+### Fix
+
+- Clear the cause, then
+  `systemctl start restic-backups-<job>.service restic-restore-test-<job>.service`.
+  The test waits for the backup. The alert resolves within minutes of a pass.
+
+## ResticRestoreTestStale
+
+**Severity:** warning · **Fires when:** a restore test has not run for 8 days,
+or has never run. A test that a deploy has just added fires this until its first
+run.
+
+### Do now
+
+- New test: `systemctl start restic-restore-test-<job>.service`, or wait for
+  Saturday.
+- `ssh homelab01 systemctl list-timers 'restic-restore-test-*'` - last and next
+  run.
 
 ## Restoring a PostgreSQL database
 

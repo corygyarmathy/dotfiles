@@ -46,6 +46,7 @@ in
 {
   # Reads config.cg.fleet, so it declares it - see modules/nixos/fleet.nix.
   imports = [
+    ./backup-restore-test.nix
     ../nixos/fleet.nix
     ../nixos/publish.nix
   ];
@@ -72,6 +73,8 @@ in
       subdomain = "rss";
       port = cfg.port;
     };
+
+    cg.service.backup.postgresqlTables.miniflux = "feeds";
 
     sops = {
       secrets = {
