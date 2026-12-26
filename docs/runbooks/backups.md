@@ -12,7 +12,8 @@ previous dump. If PostgreSQL cannot start, the dump is skipped, the alert names
 `postgresql.service` instead, and the previous dump is carried in the same way.
 
 Metrics per job/repo: `restic_backup_last_run_success` and
-`..._last_run_timestamp_seconds`.
+`..._last_run_timestamp_seconds`. The PostgreSQL dump has its own:
+`postgresql_dump_last_success_timestamp_seconds`, 0 if there is no good dump.
 
 ## ResticBackupFailed
 
@@ -60,6 +61,36 @@ stale only if nothing was recorded; a nightly timer missing once still logs).
 
 - Restart the timer/service; investigate hangs with `restic stats`-style
   checks only after killing the stuck unit.
+
+## PostgresqlDumpStale
+
+**Severity:** warning · **Fires when:** the last good PostgreSQL dump is over
+26 hours old, or there has never been one. The restic jobs can be healthy
+throughout: they carry the last good dump, so only the databases in the
+snapshots have stopped advancing.
+
+### Do now
+
+- `ssh homelab01 sudo ls -l /var/backup/postgresql` - the newest of `all.sql.gz`
+  and `all.prev.sql.gz` is the dump the backups carry.
+- `systemctl status postgresql.service postgresqlBackup.service` - PostgreSQL
+  down means the dump was skipped, not failed.
+- `journalctl -u postgresqlBackup.service --since -2d` - a `pg_dumpall` error,
+  or a timeout after 15 minutes, usually a dump waiting on a table lock.
+
+### Dig deeper
+
+- ResticBackupStale firing too: the dump has no timer and only runs as part of
+  a restic job, so fix that alert first.
+- An `all.in-progress.sql.gz` is what a failed dump left behind. It is
+  incomplete; do not restore from it.
+
+### Fix
+
+- Clear the cause, then `systemctl start postgresqlBackup.service`. The alert
+  resolves within minutes of a good dump.
+- The next restic job takes the new dump offsite. To not wait for it:
+  `systemctl start restic-backups-onedrive.service`.
 
 ## Restoring a PostgreSQL database
 

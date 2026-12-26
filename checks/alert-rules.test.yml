@@ -365,6 +365,59 @@ tests:
         alertname: HostUnreachableFromOutside
         exp_alerts: [ ]
 
+  # PostgresqlDumpStale. homelab01's dump advances for 100 minutes and stops,
+  # while its restic job keeps succeeding. `fresh` keeps advancing, and
+  # homelab02 backs up without PostgreSQL, so it has no dump series at all.
+  - interval: 1m
+    input_series:
+      - series: 'postgresql_dump_last_success_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: "0+60x100 6000+0x1700"
+      - series: 'postgresql_dump_last_success_timestamp_seconds{job="node",instance="fresh:9100",host="fresh"}'
+        values: "0+60x1800"
+      - series: 'restic_backup_last_run_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: "0+60x1800"
+      - series: 'restic_backup_last_run_timestamp_seconds{job="node",instance="homelab02:9100",host="homelab02"}'
+        values: "0+60x1800"
+
+    alert_rule_test:
+      # 26 hours after the last dump, to the minute.
+      - eval_time: 1660m
+        alertname: PostgresqlDumpStale
+        exp_alerts: []
+      - eval_time: 1670m
+        alertname: PostgresqlDumpStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#postgresqldumpstale"
+              summary: "No good PostgreSQL dump on homelab01 in over 26 hours"
+              description: "The restic snapshots carry an old copy of the databases, or none if no dump has ever succeeded. Check: systemctl status postgresql.service postgresqlBackup.service"
+
+  # A host that has never had a good dump exports 0, seen here at a realistic
+  # clock: it must not wait 26 hours to say so.
+  - interval: 1m
+    input_series:
+      - series: 'postgresql_dump_last_success_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: "_x2000 0+0x10"
+
+    alert_rule_test:
+      - eval_time: 2007m
+        alertname: PostgresqlDumpStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#postgresqldumpstale"
+              summary: "No good PostgreSQL dump on homelab01 in over 26 hours"
+              description: "The restic snapshots carry an old copy of the databases, or none if no dump has ever succeeded. Check: systemctl status postgresql.service postgresqlBackup.service"
+
   # Watchdog needs no input at all.
   - interval: 1m
     alert_rule_test:
