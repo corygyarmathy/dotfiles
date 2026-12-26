@@ -39,14 +39,27 @@ let
   # Build the list of public hostnames at eval time
   publicHostnames = map (svc: "${svc.subdomain}.${cfg.domain}") (lib.attrValues publicServices);
 
+  # One hostname failing must not stop the others, but it must fail the unit:
+  # the fleet resolves these names to the LAN, so no probe notices one missing
+  # from public DNS. Retried for two minutes first, because this runs at every
+  # boot and Cloudflare being briefly out of reach is not a broken generation.
   routeScript = pkgs.writeShellScript "cloudflared-route-dns" ''
     TUNNEL_ID=$(cat ${config.sops.secrets."cloudflare/tunnel-id".path})
-    ${lib.concatMapStrings (hostname: ''
-      echo "Registering DNS route for ${hostname}..."
-      ${pkgs.cloudflared}/bin/cloudflared tunnel \
-        --origincert ${config.sops.secrets."cloudflare/origin-cert".path} \
-        route dns "$TUNNEL_ID" ${hostname} || true
-    '') publicHostnames}
+    pending=(${lib.escapeShellArgs publicHostnames})
+    for attempt in 1 2 3 4 5; do
+      [ "$attempt" = 1 ] || sleep "''${ROUTE_RETRY_DELAY:-30}"
+      failed=()
+      for hostname in "''${pending[@]}"; do
+        echo "Registering DNS route for $hostname..."
+        ${pkgs.cloudflared}/bin/cloudflared tunnel \
+          --origincert ${config.sops.secrets."cloudflare/origin-cert".path} \
+          route dns "$TUNNEL_ID" "$hostname" || failed+=("$hostname")
+      done
+      [ "''${#failed[@]}" -gt 0 ] || exit 0
+      pending=("''${failed[@]}")
+    done
+    echo "Not registered in public DNS: ''${pending[*]}" >&2
+    exit 1
   '';
 in
 {

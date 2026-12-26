@@ -14,6 +14,7 @@
   "ci-closure-changes",
   "ci-nix-build",
   "clipboard-history",
+  "cloudflared-route-dns",
   "deploy-activate",
   "deploy-schema",
   "deploy-sudo",

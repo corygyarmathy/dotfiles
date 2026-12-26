@@ -422,6 +422,8 @@ in
   backup-postgresql = testLib.mkTest ./backup-postgresql.nix;
   # Not a VM: a script, run against a stand-in `gh`.
   ci-already-tested = import ./ci-already-tested.nix { inherit pkgs; };
+  # Not a VM: a script, run against a stand-in `cloudflared`.
+  cloudflared-route-dns = import ./cloudflared-route-dns.nix { inherit pkgs testLib; };
   # Not a VM: a script, run against closures made up for it.
   ci-closure-changes = import ./ci-closure-changes.nix { inherit pkgs; };
   # Not a VM: the workflows' build wrapper is a script, and the file says why it
