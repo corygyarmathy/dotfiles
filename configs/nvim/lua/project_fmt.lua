@@ -33,8 +33,8 @@ end
 
 -- The formatter is whatever program the project's flake declares, so running it
 -- runs the project's code. Neovim asks once per project and remembers a yes.
--- Without one nothing formats the file: conform's Prettier would run the
--- project's code too, from node_modules or a .prettierrc.cjs.
+-- Without one nothing formats the file: the project has its own rules, and the
+-- per-language formatters would not follow them.
 local function trusted(buf, ask_again)
 	local root = project_root(buf)
 	if not root or (declined[root] and not ask_again) then

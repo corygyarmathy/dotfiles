@@ -23,6 +23,7 @@ return {
 					return ctx.filename:sub(-8) ~= "SKILL.md"
 				end,
 			},
+			prettier = require("prettier_trust").formatter,
 			-- The project's own formatter; lua/project_fmt.lua decides when it runs.
 			project_fmt = {
 				command = "project-fmt",
