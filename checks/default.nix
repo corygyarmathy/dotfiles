@@ -481,6 +481,7 @@ in
   nvim-project-fmt = pkgs.callPackage ./nvim-project-fmt { };
   firmware-updates = testLib.mkTest ./firmware-updates.nix;
   grafana = testLib.mkTest ./grafana.nix;
+  greeter = testLib.mkTest ./greeter.nix;
   everything-presence-zone-configurator = testLib.mkTest ./everything-presence-zone-configurator.nix;
   home-assistant = testLib.mkTest ./home-assistant.nix;
   host-alive = testLib.mkTest ./host-alive.nix;
