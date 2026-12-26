@@ -137,6 +137,10 @@ in
         "caddy.service" # everything published is behind it
       ];
     };
+
+    # The BIOS only; the pool's disks wait for a person. A Saturday, so that a
+    # machine which does not come back is found with a free day ahead.
+    firmware-updates.installOn = "Sat";
   };
 
   # ============================================================================

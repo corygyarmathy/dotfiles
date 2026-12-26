@@ -24,6 +24,10 @@ AdGuard (secondary), its own Prometheus + Alertmanager pair.
 
 - Nightly upgrade at 04:15 AWST (15 min offset so both servers never reboot
   into a new kernel simultaneously), same reboot window.
+- Installs BIOS updates on Saturdays at 04:00 and reboots to finish them, so it
+  can be away for several minutes. Every other firmware update, the pool's
+  disks included, is only announced and needs a person. homelab01 announces
+  them all and installs none.
 - `criticalUnits`: zfs-import-tank, nfs-server, caddy.
 
 ## Network shape
