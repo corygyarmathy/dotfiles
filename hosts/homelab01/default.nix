@@ -129,6 +129,11 @@ in
         "srv-media.automount"
       ];
     };
+
+    # Only announced until the boot freeze in #592 is understood: a BIOS update
+    # would reboot this machine unattended. Then "Sun", the night after
+    # homelab02's.
+    firmware-updates.installOn = null;
   };
 
   # ============================================================================
