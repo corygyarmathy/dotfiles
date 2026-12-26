@@ -113,6 +113,9 @@ let
   };
 
   # Script that writes backup metrics for Prometheus node_exporter textfile collector
+  #
+  # `restic_job`, not `job`: Prometheus sets `job` to the scrape job and moves a
+  # scraped one aside to `exported_job`.
   backupMetricsScript =
     name:
     pkgs.writeShellScript "restic-backup-metrics-${name}" ''
@@ -130,10 +133,10 @@ let
         cat > "$METRICS_FILE" <<EOF
       # HELP restic_backup_last_run_timestamp_seconds Unix timestamp of last backup completion
       # TYPE restic_backup_last_run_timestamp_seconds gauge
-      restic_backup_last_run_timestamp_seconds{job="${name}",host="${config.networking.hostName}"} $(date +%s)
+      restic_backup_last_run_timestamp_seconds{restic_job="${name}",host="${config.networking.hostName}"} $(date +%s)
       # HELP restic_backup_last_run_success Whether the last backup succeeded (1=success, 0=failure)
       # TYPE restic_backup_last_run_success gauge
-      restic_backup_last_run_success{job="${name}",host="${config.networking.hostName}"} $SUCCESS
+      restic_backup_last_run_success{restic_job="${name}",host="${config.networking.hostName}"} $SUCCESS
       EOF
     '';
 in

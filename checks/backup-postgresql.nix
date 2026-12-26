@@ -90,6 +90,13 @@
           second = machine.succeed(f"restic-second dump latest {DUMPS}/all.sql.gz | zcat")
           assert "written-before-second" in second
 
+      with subtest("each job's metrics name it by a label the scrape leaves alone"):
+          for job in ["first", "second"]:
+              metrics = machine.succeed(f"cat /var/lib/prometheus-node-exporter/restic_backup_{job}.prom")
+              for name in ["success", "timestamp_seconds"]:
+                  series = f'restic_backup_last_run_{name}{{restic_job="{job}",host="backup"}} '
+                  assert series in metrics, metrics
+
       with subtest("the live data directory is not in the snapshot"):
           machine.succeed(f"test -e {DATA_DIR}/PG_VERSION")
           for job in ["first", "second"]:
