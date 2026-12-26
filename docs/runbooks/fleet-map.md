@@ -30,7 +30,7 @@ AdGuard (secondary), its own Prometheus + Alertmanager pair.
 
 - Both hosts publish through homelab01's Cloudflare Tunnel; LAN clients
   resolve `*.gyarmathy.co` via AdGuard wildcard to homelab01 (or homelab02 for
-  the five explicitly rewritten subdomains).
+  the four explicitly rewritten subdomains).
 - Monitoring UIs are LAN-only: prometheus./alertmanager./grafana. respond 403
   from outside 10.20.2.0/24. Remote access = ssh tunnel as usual.
 - Prometheus scrapes both hosts' node_exporter (:9100) and smartctl (:9633)

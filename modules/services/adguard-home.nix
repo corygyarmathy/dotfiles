@@ -84,7 +84,6 @@ let
   storageSubdomains = [
     "downloads"
     "adguard2"
-    "filebrowser"
     "shelfmark"
     "suwayomi"
   ];

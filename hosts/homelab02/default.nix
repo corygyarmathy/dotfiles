@@ -188,7 +188,8 @@ in
     };
     immich.enable = false;
     home-assistant.enable = false;
-    filebrowser.enable = true;
+    # Its project was archived in August 2026 and gets no more security fixes.
+    filebrowser.enable = false;
 
     monitoring = {
       enable = true;
