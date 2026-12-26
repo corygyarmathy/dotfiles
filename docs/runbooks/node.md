@@ -196,6 +196,8 @@ that starts just before 05:00 can finish after it and fire this.
   firmware? Did the power blink?
 - Check why it went down: `journalctl --list-boots`, previous boot's tail
   (`journalctl -b -1 -n 50`) if it did not shut down cleanly.
+- The servers reboot themselves 30 seconds after a kernel panic, and the
+  journal rarely has the message. Look in `/var/lib/systemd/pstore`.
 
 ### Fix
 

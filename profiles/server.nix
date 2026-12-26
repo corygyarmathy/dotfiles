@@ -91,6 +91,17 @@
   cg.wake-on-lan.enable = true;
 
   # ============================================================================
+  # Coming back from a crash
+  # ============================================================================
+  # The kernel's default after a panic is to stop until someone cuts the power,
+  # which also leaves boot counting stuck on the generation that panicked. Half
+  # a minute leaves the message readable on an attached screen. On the command
+  # line rather than a sysctl, so that it covers the boot before sysctls apply.
+  #
+  # A hang is not a panic, and this does nothing for one (#592).
+  boot.kernelParams = [ "panic=30" ];
+
+  # ============================================================================
   # Firmware
   # ============================================================================
   services.fwupd.enable = true;
