@@ -16,7 +16,15 @@ in
   config = lib.mkIf cfg.enable {
     boot.loader = {
       systemd-boot.enable = true;
-      efi.canTouchEfiVariables = true;
+
+      # TEMPORARY: with this on, a boot loader update writes two firmware boot
+      # entries that name no partition. On homelab01 they went to the front of
+      # the queue, and every boot waited over two minutes for PXE to time out.
+      # The loader files on the ESP are still updated. A newly installed machine
+      # gets no entry of its own and starts from EFI/BOOT/BOOTX64.EFI. Set back
+      # to true once the fix is in the channel.
+      # https://github.com/NixOS/nixpkgs/issues/598294
+      efi.canTouchEfiVariables = false;
 
       # Without a limit, every `switch` - including the nightly unattended one
       # from `system.autoUpgrade` - adds one more kernel+initrd to the ESP and
