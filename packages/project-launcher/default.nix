@@ -5,8 +5,8 @@
 # terminal) or switches to an existing one. Also streams JSON updates to
 # waybar so the bar can show the active project.
 #
-# Runtime dependencies (rofi-menu, hyprctl, ghostty, nvim) are NOT declared as
-# buildInputs because they are invoked by name from the user's environment
+# Runtime dependencies (rofi-menu, hyprctl, ghostty, nvim, notify-send) are
+# NOT declared as buildInputs because they are invoked by name from the user's environment
 # rather than wrapped paths. This keeps the binary portable across hosts
 # that may have slightly different versions of those tools.
 #
@@ -17,6 +17,8 @@
 {
   lib,
   buildGoModule,
+  neovim-unwrapped,
+  util-linux,
 }:
 
 buildGoModule {
@@ -36,8 +38,11 @@ buildGoModule {
   # hash, and let package-update.yml own it instead of Dependabot.
   vendorHash = null;
 
-  # Tests are not included yet; this keeps the build path simple.
-  doCheck = false;
+  # The tests ask a real Neovim to quit.
+  nativeCheckInputs = [
+    neovim-unwrapped
+    util-linux # script
+  ];
 
   meta = {
     description = "Hyprland project workspace launcher with rofi and waybar integration";

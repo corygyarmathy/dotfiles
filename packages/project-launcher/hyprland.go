@@ -190,34 +190,43 @@ func initWorkspace(p Project) error {
 		return fmt.Errorf("subscribing to events: %w", err)
 	}
 
-	open := func(what string, command ...string) error {
+	open := func(what string, command ...string) (string, error) {
 		args := []string{"+new-window", "--working-directory=" + p.Path}
 		if len(command) > 0 {
 			args = append(append(args, "-e"), command...)
 		}
 		if out, err := exec.Command("ghostty", args...).CombinedOutput(); err != nil {
-			return fmt.Errorf("spawning %s: %w: %s", what, err, strings.TrimSpace(string(out)))
+			return "", fmt.Errorf("spawning %s: %w: %s", what, err, strings.TrimSpace(string(out)))
 		}
 
 		address, mappedOn, err := waitForOpenWindowOfClass(ctx, events, ghosttyClass)
 		if err != nil {
-			return fmt.Errorf("waiting for %s to map: %w", what, err)
+			return "", fmt.Errorf("waiting for %s to map: %w", what, err)
 		}
 		if mappedOn == ws {
-			return nil
+			return address, nil
 		}
 		expr := fmt.Sprintf(`hl.dsp.window.move({ workspace = %q, window = %q, follow = false })`,
 			"name:"+ws, "address:0x"+address)
 		if err := hyprDispatch(expr); err != nil {
-			return fmt.Errorf("moving %s to %q: %w", what, ws, err)
+			return "", fmt.Errorf("moving %s to %q: %w", what, ws, err)
 		}
-		return nil
+		return address, nil
 	}
 
-	if err := open("editor", "nvim"); err != nil {
+	command, socket := editorCommand()
+	address, err := open("editor", command...)
+	if err != nil {
 		return err
 	}
-	return open("shell")
+	if socket != "" {
+		if err := linkEditor("0x"+address, socket); err != nil {
+			// Only closing the project needs the link, and it copes without.
+			fmt.Fprintf(os.Stderr, "project-launcher: %v\n", err)
+		}
+	}
+	_, err = open("shell")
+	return err
 }
 
 // subscribeEvents returns a channel of Hyprland event lines. The channel
