@@ -51,6 +51,7 @@
   "secrets",
   "unpackerr",
   "upgrade-verify",
+  "upgrade-verify-nfs",
   "wait-online",
   "wallabag",
   "zfs-health-exporter"

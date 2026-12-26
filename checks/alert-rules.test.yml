@@ -1066,3 +1066,37 @@ tests:
               runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticrestoreteststale"
               summary: "Restoring postgresql from the cross-server backup of homelab01 has not been tested in over 8 days"
               description: "This includes a new test that has never run. Run it: systemctl start restic-restore-test-cross-server.service"
+
+  # NixosVerifyStale: a generation staged a day after the last verdict. The
+  # first gets its verdict at 70m, once the NFS server is back; the second never
+  # does.
+  - interval: 1m
+    input_series:
+      - series: 'nixos_deploy_staged_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: '86400x200'
+      - series: 'nixos_verify_timestamp_seconds{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: '0x69 90600x130'
+      - series: 'nixos_deploy_pending_reboot{job="node",instance="homelab01:9100",host="homelab01"}'
+        values: '0x200'
+      - series: 'nixos_deploy_staged_timestamp_seconds{job="node",instance="homelab02:9100",host="homelab02"}'
+        values: '86400x200'
+      - series: 'nixos_verify_timestamp_seconds{job="node",instance="homelab02:9100",host="homelab02"}'
+        values: '0x200'
+      - series: 'nixos_deploy_pending_reboot{job="node",instance="homelab02:9100",host="homelab02"}'
+        values: '0x200'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: NixosVerifyStale
+        exp_alerts: []
+      - eval_time: 100m
+        alertname: NixosVerifyStale
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab02:9100
+              host: homelab02
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/deployment#nixosverifystale"
+              summary: "homelab02 is running a generation that activation verification has not judged"
+              description: "A generation was activated over 6 hours ago and nixos-upgrade-verify has not recorded a result since. Either it is not running, or it is waiting for an NFS server that does not answer. Check: journalctl -u nixos-upgrade-verify.service, then systemctl status nixos-upgrade-verify.timer"

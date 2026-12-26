@@ -93,6 +93,32 @@
 # it decide for a few weeks before letting it act.
 #
 # ---------------------------------------------------------------------------
+# An NFS server that is away
+# ---------------------------------------------------------------------------
+#
+# Containers that bind an NFS mount wait for it (media-stack.nix), so if the
+# server goes away while this host switches, they are new failures the
+# generation did not cause (#573). The baseline cannot help: they were running
+# when it was taken. So while the server does not answer, the units in
+# `nfs.units` are left out, and a generation with nothing else wrong gets no
+# verdict at all: not recorded as good, no metrics written, and the next
+# recheck judges it.
+#
+#   - Only waiting is left out. A listed service that reached `failed` got past
+#     its guard and counts, as does every unit not listed.
+#   - A listed service that is merely still starting withholds the verdict too.
+#     If the server vanishes from under a live mount, the guard passes and
+#     podman hangs, without ever restarting, so nothing reads as failing.
+#   - The probe has to show that the server is away. Any error it does not
+#     recognise, including having no route at all, leaves nothing out.
+#   - It is asked before settling and again after. A server that returned in
+#     between leaves units that have not caught up yet.
+#
+# A generation that breaks only this host's own path to the server looks the
+# same from here and gets no verdict either. SystemdUnitFailed (the mount),
+# ContainerStuckStarting and NixosVerifyStale report that one.
+#
+# ---------------------------------------------------------------------------
 # Verifying by hand-applied generations, without fighting the person
 # ---------------------------------------------------------------------------
 #
@@ -193,11 +219,16 @@ let
   #   - a mount. One behind an automount that something keeps touching swings
   #     between activating and failed, and has no restart count to read.
   #
-  # One list-units call for both states, so a unit moving between them cannot
-  # fall in the gap between two.
+  # The same unit passes through `deactivating` between a failed attempt and the
+  # next, for as long as its ExecStopPost takes: half a second for a container.
+  # Missing it there would be missing it altogether, so that state is read the
+  # same way.
+  #
+  # One list-units call for all states, so a unit moving between them cannot
+  # fall in the gap between them.
   failingUnits = pkgs.writeShellScript "nixos-failing-units" ''
     set -uo pipefail
-    ${pkgs.systemd}/bin/systemctl list-units --state=failed,activating --plain --no-legend --no-pager \
+    ${pkgs.systemd}/bin/systemctl list-units --state=failed,activating,deactivating --plain --no-legend --no-pager \
       | while read -r unit _load active sub _; do
         case "$active:$sub:$unit" in
           failed:* | activating:auto-restart*:* | activating:*.mount) ;;
@@ -208,6 +239,32 @@ let
         esac
         printf '%s\n' "$unit"
       done | ${pkgs.coreutils}/bin/sort -u
+  '';
+
+  # Exits 0 only if the NFS server is known to be away: nothing answers on its
+  # port. The name is resolved first because a lookup that hangs would
+  # otherwise be indistinguishable from a server that does.
+  nfsAway = pkgs.writeShellScript "nixos-verify-nfs-away" ''
+    set -uo pipefail
+    export LC_ALL=C
+    server=${lib.escapeShellArg (toString cfg.nfs.server)}
+    if ! ${pkgs.coreutils}/bin/timeout 10 ${pkgs.getent}/bin/getent ahosts "$server" >/dev/null; then
+      echo "Cannot tell whether the NFS server is away: $server does not resolve." >&2
+      exit 1
+    fi
+    error="$(${pkgs.coreutils}/bin/timeout 10 ${pkgs.runtimeShell} -c ': 3<>"/dev/tcp/$1/2049"' _ "$server" 2>&1)"
+    code=$?
+    case "$code:$error" in
+      0:*) exit 1 ;;
+      124:* | 1:*"Connection refused"* | 1:*"Connection timed out"* | 1:*"No route to host"*)
+        echo "The NFS server $server does not answer."
+        exit 0
+        ;;
+      *)
+        echo "Cannot tell whether the NFS server is away (exit $code): $error" >&2
+        exit 1
+        ;;
+    esac
   '';
 
   # Snapshot the units that are already failing, before the upgrade touches
@@ -261,6 +318,11 @@ let
       echo "Not the generation nixos-upgrade staged; this one was applied by hand."
     fi
 
+    nfs_away=0
+    ${lib.optionalString (cfg.nfs.server != null) ''
+      if ${nfsAway}; then nfs_away=1; fi
+    ''}
+
     # Let units that are going to fail get on with failing. A switch returns as
     # soon as systemd has accepted the jobs, not when they have settled.
     sleep ${toString cfg.settleSeconds}
@@ -276,6 +338,9 @@ let
     now="$(date +%s)"
 
     ${failingUnits} > "${stateDir}/failed-units-now"
+    ${lib.optionalString (cfg.nfs.server != null) ''
+      if [ "$nfs_away" = 0 ] && ${nfsAway}; then nfs_away=1; fi
+    ''}
 
     # Units owned by this machinery rather than by the generation being
     # judged. nixos-upgrade enters the failed state *before* its ExecStopPost
@@ -311,7 +376,35 @@ let
       done
     ''}
 
-    problems="$(echo "$new_failures $down_critical" | tr -s ' ' | sed 's/^ //;s/ $//')"
+    # Units held up by an NFS server that is away. See the header.
+    waiting=""
+    if [ "$nfs_away" = 1 ]; then
+      for unit in ${lib.escapeShellArgs cfg.nfs.units}; do
+        state="$(${pkgs.systemd}/bin/systemctl show --property=ActiveState --value -- "$unit")"
+        case "$state:$unit" in
+          # A mount swings between the two; a service in `failed` stopped waiting.
+          activating:* | deactivating:* | failed:*.mount) ;;
+          *) continue ;;
+        esac
+        # Already so before the upgrade, so the baseline accounts for it.
+        if [ -r "${baselineFile}" ] && grep -qxF -e "$unit" "${baselineFile}"; then
+          continue
+        fi
+        waiting="$waiting $unit"
+      done
+    fi
+
+    problems=""
+    for unit in $new_failures $down_critical; do
+      case "$waiting " in
+        *" $unit "*) ;;
+        *) problems="$problems $unit" ;;
+      esac
+    done
+
+    if [ -n "$waiting" ]; then
+      echo "Left out, waiting for the NFS server:$waiting"
+    fi
 
     write_metrics() {
       tmp="${metricsFile}.tmp"
@@ -343,6 +436,11 @@ let
       # a parse error rather than a missing metric.
       mv "$tmp" "${metricsFile}"
     }
+
+    if [ -z "$problems" ] && [ -n "$waiting" ]; then
+      echo "No verdict while the NFS server is away; the next recheck decides."
+      exit 0
+    fi
 
     if [ -z "$problems" ]; then
       echo "$current" > "${verifiedFile}"
@@ -479,6 +577,32 @@ in
         is mounted on demand: `srv-media.mount` is legitimately inactive most
         of the time, and probing it would revert healthy generations.
       '';
+    };
+
+    nfs = {
+      server = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = null;
+        description = ''
+          NFS server that `units` cannot start without. While it does not
+          answer, those units do not count against the generation, and the
+          generation is not recorded as good either.
+        '';
+      };
+
+      units = lib.mkOption {
+        type = lib.types.listOf lib.types.str;
+        default = [ ];
+        example = [
+          "srv-media.mount"
+          "podman-sonarr.service"
+        ];
+        description = ''
+          Units that wait for `server`: mounts, and services that keep retrying
+          until the mount is there. Only list a service that cannot get as far
+          as its own work without it. One that reaches `failed` still counts.
+        '';
+      };
     };
 
     settleSeconds = lib.mkOption {

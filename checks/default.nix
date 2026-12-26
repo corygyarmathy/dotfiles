@@ -515,6 +515,7 @@ in
 
   unpackerr = testLib.mkTest ./unpackerr.nix;
   upgrade-verify = testLib.mkTest ./upgrade-verify.nix;
+  upgrade-verify-nfs = testLib.mkTest ./upgrade-verify-nfs.nix;
   wait-online = testLib.mkTest ./wait-online.nix;
   wallabag = testLib.mkTest ./wallabag.nix;
   # Not a VM: the exporter is a script, run against a stand-in `zpool`.

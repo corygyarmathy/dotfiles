@@ -113,6 +113,21 @@
         };
       };
 
+      # The same loop, seen between two attempts: "deactivating" while its
+      # ExecStopPost runs, which the test holds open.
+      systemd.services.cg-verify-cleaning-up = {
+        description = "Unit that cleans up slowly between failed attempts";
+        startLimitIntervalSec = 0;
+        serviceConfig = {
+          ExecStart = "${pkgs.coreutils}/bin/false";
+          ExecStopPost = pkgs.writeShellScript "cg-held-cleanup" ''
+            while [ -e /run/cg-cleanup-hold ]; do ${pkgs.coreutils}/bin/sleep 0.2; done
+          '';
+          Restart = "on-failure";
+          RestartSec = "1s";
+        };
+      };
+
       # Not broken at all: a oneshot is "activating" for as long as it runs,
       # like a backup that happens to overlap verification.
       systemd.services.cg-verify-longjob = {
@@ -428,6 +443,22 @@
             "systemctl show cg-verify-guarded -p ActiveState --value | grep -qx activating"
         )
         clear("cg-verify-guarded.service")
+
+    with subtest("a unit cleaning up between failed attempts counts"):
+        machine.succeed("systemctl start --no-block cg-verify-cleaning-up.service")
+        machine.wait_until_succeeds(
+            "test $(systemctl show cg-verify-cleaning-up -p NRestarts --value) -ge 1"
+        )
+        machine.succeed("touch /run/cg-cleanup-hold")
+        machine.wait_until_succeeds(
+            "systemctl show cg-verify-cleaning-up -p ActiveState --value | grep -qx deactivating"
+        )
+
+        journal = arm(staged=current, rolled_back_ago=60)
+        assert "cg-verify-cleaning-up" in journal, journal
+
+        machine.succeed("rm /run/cg-cleanup-hold")
+        clear("cg-verify-cleaning-up.service")
 
     with subtest("a mount that keeps failing is one failure in either state"):
         machine.succeed("touch /run/cg-mount-hang")

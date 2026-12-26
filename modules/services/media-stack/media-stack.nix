@@ -37,6 +37,10 @@ let
     in
     host == cfg.dataPath || lib.hasPrefix "${cfg.dataPath}/" host;
 
+  dataContainers = lib.filterAttrs (
+    _: c: lib.any bindsData c.volumes
+  ) config.virtualisation.oci-containers.containers;
+
   # Refuses to let a container start until the media tree is the NFS mount
   # rather than the bare directory underneath it. podman resolves a bind at
   # start and keeps it: a container started while the automount is down binds
@@ -209,6 +213,23 @@ in
         '';
       };
 
+      nfsClients = lib.mkOption {
+        type = lib.types.attrs;
+        internal = true;
+        readOnly = true;
+        default = {
+          server = if nfs then cfg.storage.nfsServer else null;
+          units = lib.optionals nfs (
+            [ dataMountUnit ] ++ lib.mapAttrsToList (_: c: "${c.serviceName}.service") dataContainers
+          );
+        };
+        description = ''
+          The NFS server, and the units that cannot start without it: the mount
+          and every container held back by the guard. For
+          `cg.upgrade-verify.nfs`.
+        '';
+      };
+
       mountWaitSeconds = lib.mkOption {
         type = lib.types.ints.between 10 600;
         internal = true;
@@ -265,18 +286,14 @@ in
     # for NFS storage - a local tree has no bare mountpoint to fall onto.
     systemd.services = lib.mkMerge [
       (lib.mkIf nfs (
-        lib.mapAttrs'
-          (
-            _: container:
-            lib.nameValuePair container.serviceName {
-              wants = [ dataMountUnit ];
-              after = [ dataMountUnit ];
-              serviceConfig.ExecStartPre = lib.mkBefore [ "${waitForData}" ];
-            }
-          )
-          (
-            lib.filterAttrs (_: c: lib.any bindsData c.volumes) config.virtualisation.oci-containers.containers
-          )
+        lib.mapAttrs' (
+          _: container:
+          lib.nameValuePair container.serviceName {
+            wants = [ dataMountUnit ];
+            after = [ dataMountUnit ];
+            serviceConfig.ExecStartPre = lib.mkBefore [ "${waitForData}" ];
+          }
+        ) dataContainers
       ))
 
       # Create the arr-network before any containers start
