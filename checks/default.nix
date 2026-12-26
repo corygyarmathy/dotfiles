@@ -468,6 +468,8 @@ in
   clipboard-history = testLib.mkTest ./clipboard-history.nix;
   night-light = testLib.mkTest ./night-light.nix;
   ntfy = testLib.mkTest ./ntfy.nix;
+  # Not a VM: the client can be asked in the sandbox, as the file says.
+  onedrive = import ./onedrive.nix { inherit pkgs self; };
   push-canary = testLib.mkTest ./push-canary.nix;
   # Not a VM: the plugin is a script, run against a stand-in for OpenCode.
   opencode-hold-pushes = import ./opencode-hold-pushes { inherit pkgs self; };

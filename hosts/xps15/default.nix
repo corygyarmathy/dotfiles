@@ -199,8 +199,16 @@
   # Firmware updates
   services.fwupd.enable = true;
 
-  # OneDrive sync
+  # OneDrive sync. The module starts a client for every user who gets a systemd
+  # user manager, which includes the greeter's account (#482).
   services.onedrive.enable = true;
+  systemd.user.services.onedrive-launcher.unitConfig.ConditionUser = "coryg";
+  systemd.user.services."onedrive@" = {
+    unitConfig.ConditionUser = "coryg";
+    # What the client exits with when it needs a --resync. It asks for one after
+    # a filter change and does nothing until then, so restarting it is no use.
+    serviceConfig.RestartPreventExitStatus = [ 78 ];
+  };
 
   # SSH server
   services.openssh.enable = true;

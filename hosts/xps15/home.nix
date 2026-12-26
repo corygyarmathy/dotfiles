@@ -89,10 +89,16 @@
   # rclone, and a desktop client that is out of step re-uploads files restic
   # pruned, which corrupts the repositories (#405). Strict match anchors the
   # path at the drive root, so other directories named "backups" still sync.
-  # Changing this file makes the client demand a one-off --resync.
+  #
+  # OneNote's files stay out too: the client never settled on a version of
+  # them and made thousands of conflict copies (#481). skip_file replaces the
+  # client's defaults, so those come first.
+  #
+  # Changing either rule makes the client demand a one-off --resync.
   xdg.configFile."onedrive/config".text = ''
     skip_dir = "backups"
     skip_dir_strict_match = "true"
+    skip_file = "~*|.~*|*.tmp|*.swp|*.partial|*.one|*.onetoc2"
   '';
 
   # ============================================================================
