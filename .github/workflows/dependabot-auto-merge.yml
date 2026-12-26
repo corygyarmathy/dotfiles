@@ -16,8 +16,9 @@ name: dependabot-auto-merge
 #
 # What the gate does NOT cover, which is why the cooldown carries real weight:
 #
-#   - ci.yml only ever runs three of the six pinned actions: checkout,
-#     nix-installer-action and cachix-action. Bumps to upload-artifact,
+#   - ci.yml's pull request runs use only three of the seven pinned actions:
+#     checkout, nix-installer-action and cachix-action. create-github-app-token
+#     first runs in `promote`, after the merge. Bumps to upload-artifact,
 #     download-artifact and create-pull-request get a green `nixos ci` from a
 #     workflow that never executed them - those three run only in
 #     flake-update.yml and package-update.yml, which are cron-triggered and never

@@ -1,8 +1,9 @@
 # ADR 0005: Only a deploy key may move `deploy`
 
-- **Status:** Accepted
+- **Status:** Accepted, except §1, §3 and §4 - superseded by [ADR 0014](0014-promote-moves-deploy-as-a-dedicated-github-app.md)
 - **Date:** 2026-09-09
 - **Related Artefacts:**
+    - Superseded in part by: [ADR 0014](0014-promote-moves-deploy-as-a-dedicated-github-app.md) (§1 and §3, the deploy-key bypass and SSH credential; §4, that a workflow edited on a branch can reach the credential); §2 stands
     - Narrows: [ADR 0001](0001-gitops-deployment-with-a-promoted-ref.md), which makes `deploy` the fleet's only contract - this decides who may move it
     - Answers: #190
     - Constrains: `.github/workflows/ci.yml` (the `promote` job), `docs/agents/triage-labels.md` (the path denylist rule), `modules/services/afk-agent.nix` (the AFK identity's permissions; deleted with the bash prototype, 2026-09-13)
