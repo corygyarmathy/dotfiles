@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
+	"syscall"
 )
 
 // runPick is the entry point for the `pick` subcommand. It discovers
@@ -30,10 +33,18 @@ func runPick() error {
 	return openProject(*choice)
 }
 
-// openProject switches to a project's workspace, creating and seeding it on
-// first open.
+// openProject switches to a project's workspace, seeding it if it has no
+// windows.
 func openProject(p Project) error {
-	exists, err := workspaceExists(p.Workspace())
+	// The workspace has no windows until the first one maps, so opening the
+	// project again before then would seed it twice.
+	unlock, err := lockProject(p)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	windows, err := windowsOn(p.Workspace())
 	if err != nil {
 		return err
 	}
@@ -42,14 +53,31 @@ func openProject(p Project) error {
 		return err
 	}
 
-	// Only seed a fresh workspace; switching back to an existing project
-	// must not spawn duplicate windows.
-	if !exists {
+	// Not when the workspace is new: an empty one stays for as long as it is
+	// on screen.
+	if len(windows) == 0 {
 		if err := initWorkspace(p); err != nil {
 			return fmt.Errorf("seeding workspace: %w", err)
 		}
 	}
 	return nil
+}
+
+// lockProject waits for any other launcher that is opening the project.
+func lockProject(p Project) (unlock func(), err error) {
+	dir := filepath.Join(os.Getenv("XDG_RUNTIME_DIR"), "project-launcher")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("locking the project: %w", err)
+	}
+	f, err := os.OpenFile(filepath.Join(dir, p.Slug+".lock"), os.O_WRONLY|os.O_CREATE, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("locking the project: %w", err)
+	}
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		f.Close()
+		return nil, fmt.Errorf("locking the project: %w", err)
+	}
+	return func() { f.Close() }, nil
 }
 
 // rofiPick shows the picker with the given projects and returns the chosen

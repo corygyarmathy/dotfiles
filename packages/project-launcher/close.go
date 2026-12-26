@@ -33,10 +33,10 @@ func windowsOn(workspace string) ([]string, error) {
 	return addresses, nil
 }
 
-// runClose closes every window in the current project workspace, and focuses
-// one that stays open. If the active workspace isn't a project workspace,
-// runClose is a no-op rather than an error — making the keybind safe to press
-// from anywhere.
+// runClose closes every window in the current project workspace, and then
+// leaves it, or focuses a window that stays open. If the active workspace
+// isn't a project workspace, runClose is a no-op rather than an error — making
+// the keybind safe to press from anywhere.
 func runClose() error {
 	ws, err := activeWorkspace()
 	if err != nil {
@@ -65,7 +65,13 @@ func runClose() error {
 			errs = append(errs, fmt.Errorf("closing %s: %w", address, err))
 		}
 	}
-	return errors.Join(append(errs, focusLeftOpen(ws.Name, windows))...)
+	if err := focusLeftOpen(ws.Name, windows); err != nil {
+		errs = append(errs, err)
+	}
+	if err := leaveIfEmpty(ws.Name); err != nil {
+		errs = append(errs, fmt.Errorf("leaving %s: %w", ws.Name, err))
+	}
+	return errors.Join(errs...)
 }
 
 // focusLeftOpen waits for the given windows to close, and focuses the first
@@ -110,4 +116,33 @@ func focusLeftOpen(workspace string, windows []string) error {
 			return nil
 		}
 	}
+}
+
+// leaveLua goes back to the workspace that was on the project's monitor
+// before it, or failing that to the lowest-numbered one there with windows.
+//
+// It is one function, run inside Hyprland, so that the user cannot switch
+// workspace between the check that they are still here and the move.
+const leaveLua = `function()
+	local here = hl.get_active_workspace()
+	if not here or here.name ~= %q or not here.is_empty then return end
+
+	local to = hl.get_last_workspace(here.monitor)
+	if not to or to.is_empty or to.special or to.name == here.name
+		or not to.monitor or to.monitor.name ~= here.monitor.name then
+		to = nil
+		for _, ws in ipairs(hl.get_workspaces()) do
+			if ws.id and ws.id > 0 and not ws.is_empty and ws.monitor and ws.monitor.name == here.monitor.name
+				and (not to or ws.id < to.id) then
+				to = ws
+			end
+		end
+	end
+	if to then hl.dispatch(hl.dsp.focus({ workspace = to.addressable_name })) end
+end`
+
+// leaveIfEmpty leaves the named workspace, if it is focused and has no
+// windows.
+func leaveIfEmpty(workspace string) error {
+	return hyprDispatch(fmt.Sprintf(leaveLua, workspace))
 }

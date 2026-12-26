@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -134,13 +135,16 @@ const (
 	focusA = `hl.dsp.focus({ window = "address:0xa" })`
 )
 
+// leave is sent last by every close. Hyprland decides whether it moves.
+var leave = fmt.Sprintf(leaveLua, "example")
+
 func TestCloseNamesEachWindow(t *testing.T) {
 	shortRuntimeDir(t)
 	h := startHyprland(t, "", "0xa", "0xb")
 	if err := runClose(); err != nil {
 		t.Fatal(err)
 	}
-	h.expect(closeA, closeB)
+	h.expect(closeA, closeB, leave)
 }
 
 func TestCloseFocusesAWindowThatStaysOpen(t *testing.T) {
@@ -149,7 +153,7 @@ func TestCloseFocusesAWindowThatStaysOpen(t *testing.T) {
 	if err := runClose(); err != nil {
 		t.Fatal(err)
 	}
-	h.expect(closeA, closeB, focusA)
+	h.expect(closeA, closeB, focusA, leave)
 }
 
 func TestCloseNotifiesOnAnotherWorkspace(t *testing.T) {
@@ -181,5 +185,5 @@ func TestCloseAsksTheEditorToQuit(t *testing.T) {
 	}
 	waitForRunning(t, socket, false)
 	// The fake's editor window outlives Neovim, so it is focused.
-	h.expect(closeB, focusA)
+	h.expect(closeB, focusA, leave)
 }
