@@ -489,4 +489,6 @@ in
 
   upgrade-verify = testLib.mkTest ./upgrade-verify.nix;
   wait-online = testLib.mkTest ./wait-online.nix;
+  # Not a VM: the exporter is a script, run against a stand-in `zpool`.
+  zfs-health-exporter = import ./zfs-health-exporter.nix { inherit pkgs testLib; };
 }

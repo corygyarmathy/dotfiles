@@ -44,5 +44,6 @@
   "reverse-proxy",
   "secrets",
   "upgrade-verify",
-  "wait-online"
+  "wait-online",
+  "zfs-health-exporter"
 ]

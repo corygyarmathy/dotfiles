@@ -17,7 +17,8 @@ Mounts `/srv/media` from homelab02 over NFS.
 ## homelab02 - 10.20.2.130 (Elitedesk 800 G6)
 
 Storage + downloads. Holds the ZFS pool `tank` mounted at `/srv/media`
-(2x4TB mirror), exports it via NFS to homelab01 only. Runs qBittorrent
+(2x4TB striped, no redundancy and no backup), exports it via NFS to homelab01
+only. Runs qBittorrent
 inside Gluetun, cross-seed/unpackerr, Grimmory/Shelfmark/Suwayomi,
 AdGuard (secondary), its own Prometheus + Alertmanager pair.
 

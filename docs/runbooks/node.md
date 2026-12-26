@@ -63,6 +63,46 @@ target for 5 minutes. `job="node"` means a host's node_exporter is unreachable
 - `systemctl restart <unit>` for transient failures; something deterministic
   (config error, missing file) needs the repo fixed and redeployed.
 
+## ServiceCrashLooping
+
+**Severity:** warning · **Fires when:** systemd has restarted a service more than 5 times in 30 minutes and is still doing so. Restarts this slow never reach the start limit, so the unit is never `failed` and `SystemdUnitFailed` cannot see it. A container that never gets past starting is [ContainerStuckStarting](media-stack.md#containerstuckstarting) instead.
+
+### Do now
+
+- `ssh <host> journalctl -u <unit> -n 100` - the same error usually repeats on every attempt.
+- `systemctl show <unit> -p NRestarts` twice, a minute apart, shows whether it is still going.
+
+### Fix
+
+- Usually a dependency that is down, or a config or secret the service rejects. Fix that; the service picks it up on its next restart, and the alert clears within about 5 minutes.
+- If it began with last night's upgrade, read [deployment.md](deployment.md) first.
+
+## TextfileMetricsStale
+
+**Severity:** warning · **Fires when:** `zfs.prom`, `gluetun.prom` or `download_root_canary.prom` has not been written for over an hour. node_exporter keeps serving the old contents, so the alerts built on that file are blind.
+
+### Do now
+
+- `ssh <host> systemctl list-timers --all | grep -E 'zfs|gluetun|canary'` - is the exporter's timer still scheduled?
+- `systemctl status zfs-health-exporter` (or `gluetun-health-exporter`, `download-root-canary`). `activating` for a long time means it is hung.
+
+### Fix
+
+- Restart the timer, or whatever the exporter is waiting on.
+- If the exporter was removed from this host on purpose, delete its file from `/var/lib/prometheus-node-exporter/`.
+
+## TextfileScrapeError
+
+**Severity:** warning · **Fires when:** node_exporter has been unable to read or parse a file in `/var/lib/prometheus-node-exporter/` for 5 minutes. All of that file's metrics are missing.
+
+### Do now
+
+- `ssh <host> journalctl -u prometheus-node-exporter -n 20` names the file and the line.
+
+### Fix
+
+- Rerun the exporter that writes it. If the error returns, the exporter is writing something invalid and needs fixing in the repo.
+
 ## DiskSpaceLow / DiskSpaceCritical
 
 **Severity:** warning / critical · **Fires when:** a filesystem drops under
@@ -103,11 +143,11 @@ healthy. This is hardware telling you it is dying.
 
 ### Fix
 
-- Have a spare 4TB on hand before touching anything (the pool is a mirror of
-  two - one more failure during replacement loses data).
-- Replace the disk, then `zpool replace tank <old> <new>`; resilver takes
-  hours. Order the replacement same-day, run it when convenient - degraded is
-  survivable, degraded-then-failed is not.
+- A pool disk: the pool has no redundancy, so if this disk dies the pool
+  probably goes with it. Order a replacement of 4TB or more the same day and
+  [copy onto it](zfs.md#replacing-a-disk) while the old disk still reads.
+- An OS disk: check the last backup is good ([backups.md](backups.md)), then
+  plan a reinstall onto a new disk.
 
 ## HighMemoryUsage / HighCpuUsage
 
@@ -147,7 +187,8 @@ drives, which report none), or an hwmon sensor exceeds 90C for 5m.
 ## UnexpectedReboot
 
 **Severity:** info · **Fires when:** a host booted within the last 10 minutes
-and the boot happened outside the 04:00-05:00 maintenance window.
+and it booted outside the 04:00-05:00 Perth maintenance window. A nightly reboot
+that starts just before 05:00 can finish after it and fire this.
 
 ### Do now
 

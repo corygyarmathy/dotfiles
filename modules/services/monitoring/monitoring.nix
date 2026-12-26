@@ -23,125 +23,86 @@ let
     else
       "UTC";
 
-  # ZFS health metrics script for textfile collector
-  # Outputs Prometheus metrics for ZFS pool health
+  # ZFS health metrics for the textfile collector. Anything it cannot read is a
+  # failure: no pool, no `zpool`, or output it does not recognise. The old file
+  # goes too, or it would keep reporting the last good state.
   zfsHealthScript = pkgs.writeShellScript "zfs-health-exporter" ''
     set -euo pipefail
 
-    OUTPUT_DIR="/var/lib/prometheus-node-exporter"
+    OUTPUT_DIR="''${OUTPUT_DIR:-/var/lib/prometheus-node-exporter}"
     OUTPUT_FILE="$OUTPUT_DIR/zfs.prom"
-    TEMP_FILE="$OUTPUT_DIR/zfs.prom.tmp"
+    TEMP_FILE="$OUTPUT_FILE.tmp"
 
-    # Ensure output directory exists
     mkdir -p "$OUTPUT_DIR"
+    trap '[ $? -eq 0 ] || rm -f "$TEMP_FILE" "$OUTPUT_FILE"' EXIT
 
-    # Start fresh
-    > "$TEMP_FILE"
-
-    # Check if zpool command exists
-    if ! command -v zpool &> /dev/null; then
-      echo "# No ZFS pools found" >> "$TEMP_FILE"
-      mv "$TEMP_FILE" "$OUTPUT_FILE"
-      exit 0
-    fi
-
-    # Get list of pools
-    pools=$(${pkgs.zfs}/bin/zpool list -H -o name 2>/dev/null || true)
-
+    pools=$(zpool list -H -o name)
     if [ -z "$pools" ]; then
-      echo "# No ZFS pools found" >> "$TEMP_FILE"
-      mv "$TEMP_FILE" "$OUTPUT_FILE"
-      exit 0
+      echo "zpool lists no pools; is the pool imported?" >&2
+      exit 1
     fi
 
-    # Pool health metric (1 = healthy, 0 = unhealthy)
-    echo "# HELP zfs_pool_health ZFS pool health status (1 = ONLINE, 0 = degraded/faulted)" >> "$TEMP_FILE"
-    echo "# TYPE zfs_pool_health gauge" >> "$TEMP_FILE"
+    metric() {
+      echo "# HELP $1 $2"
+      echo "# TYPE $1 gauge"
+    }
 
-    # Pool state metric (for detailed state info)
-    echo "# HELP zfs_pool_state ZFS pool state (label contains actual state)" >> "$TEMP_FILE"
-    echo "# TYPE zfs_pool_state gauge" >> "$TEMP_FILE"
+    {
+      metric zfs_pool_health "ZFS pool health status (1 = ONLINE, 0 = anything else)"
+      metric zfs_pool_state "ZFS pool state (label contains actual state)"
+      metric zfs_device_read_errors "Read errors on a device, or on the pool where device is the pool"
+      metric zfs_device_write_errors "Write errors on a device, or on the pool where device is the pool"
+      metric zfs_device_checksum_errors "Checksum errors on a device, or on the pool where device is the pool"
+      metric zfs_pool_scrub_errors "Errors found during last scrub"
+      metric zfs_pool_scrub_age_seconds "Seconds since last completed scrub"
 
-    # Error counters
-    echo "# HELP zfs_pool_read_errors Total read errors on pool" >> "$TEMP_FILE"
-    echo "# TYPE zfs_pool_read_errors gauge" >> "$TEMP_FILE"
-    echo "# HELP zfs_pool_write_errors Total write errors on pool" >> "$TEMP_FILE"
-    echo "# TYPE zfs_pool_write_errors gauge" >> "$TEMP_FILE"
-    echo "# HELP zfs_pool_checksum_errors Total checksum errors on pool" >> "$TEMP_FILE"
-    echo "# TYPE zfs_pool_checksum_errors gauge" >> "$TEMP_FILE"
-
-    # Scrub metrics
-    echo "# HELP zfs_pool_scrub_errors Errors found during last scrub" >> "$TEMP_FILE"
-    echo "# TYPE zfs_pool_scrub_errors gauge" >> "$TEMP_FILE"
-    echo "# HELP zfs_pool_scrub_age_seconds Seconds since last completed scrub" >> "$TEMP_FILE"
-    echo "# TYPE zfs_pool_scrub_age_seconds gauge" >> "$TEMP_FILE"
-
-    for pool in $pools; do
-      # Get pool health state
-      state=$(${pkgs.zfs}/bin/zpool list -H -o health "$pool" 2>/dev/null || echo "UNKNOWN")
-      
-      # Convert state to binary health metric
-      if [ "$state" = "ONLINE" ]; then
-        health=1
-      else
+      for pool in $pools; do
+        state=$(zpool list -H -o health "$pool")
         health=0
-      fi
-      
-      echo "zfs_pool_health{pool=\"$pool\",state=\"$state\"} $health" >> "$TEMP_FILE"
-      
-      # State breakdown (useful for alerting on specific states)
-      for s in ONLINE DEGRADED FAULTED OFFLINE REMOVED UNAVAIL SUSPENDED; do
-        if [ "$state" = "$s" ]; then
-          echo "zfs_pool_state{pool=\"$pool\",state=\"$s\"} 1" >> "$TEMP_FILE"
-        else
-          echo "zfs_pool_state{pool=\"$pool\",state=\"$s\"} 0" >> "$TEMP_FILE"
+        [ "$state" != ONLINE ] || health=1
+        echo "zfs_pool_health{pool=\"$pool\",state=\"$state\"} $health"
+
+        # State breakdown (useful for alerting on specific states)
+        for s in ONLINE DEGRADED FAULTED OFFLINE REMOVED UNAVAIL SUSPENDED; do
+          active=0
+          [ "$state" != "$s" ] || active=1
+          echo "zfs_pool_state{pool=\"$pool\",state=\"$s\"} $active"
+        done
+
+        status=$(zpool status -p "$pool")
+
+        # Every line of the device table, not only the pool's: an error that was
+        # repaired or retried is counted on the disk's line alone. Spares have
+        # no counters and are skipped.
+        awk -v pool="$pool" '
+          $1 == "NAME" && $2 == "STATE" { table = 1; next }
+          table && NF == 0 { exit }
+          table && $3 ~ /^[0-9]+$/ && $4 ~ /^[0-9]+$/ && $5 ~ /^[0-9]+$/ {
+            labels = "{pool=\"" pool "\",device=\"" $1 "\"} "
+            print "zfs_device_read_errors" labels $3
+            print "zfs_device_write_errors" labels $4
+            print "zfs_device_checksum_errors" labels $5
+            if ($1 != pool) disks++
+          }
+          END {
+            if (!disks) {
+              print "no devices found in zpool status for " pool > "/dev/stderr"
+              exit 1
+            }
+          }
+        ' <<<"$status"
+
+        # "scrub repaired 0B in 01:23:45 with 0 errors on Sun Jan  5 02:00:01 2025"
+        if [[ "$status" =~ scrub\ repaired\ .*\ with\ ([0-9]+)\ errors\ on\ ([^$'\n']+) ]]; then
+          echo "zfs_pool_scrub_errors{pool=\"$pool\"} ''${BASH_REMATCH[1]}"
+          finished=$(date -d "''${BASH_REMATCH[2]}" +%s)
+          echo "zfs_pool_scrub_age_seconds{pool=\"$pool\"} $(( $(date +%s) - finished ))"
+        elif [[ "$status" == *"scrub in progress"* ]]; then
+          # Scrub is running, report 0 errors (will update when done)
+          echo "zfs_pool_scrub_errors{pool=\"$pool\"} 0"
         fi
       done
-      
-      # Get error counts from zpool status
-      # Parse the pool line for read/write/checksum errors
-      status_output=$(${pkgs.zfs}/bin/zpool status -p "$pool" 2>/dev/null || true)
-      
-      # Extract errors from the pool line (the line right after NAME STATE READ WRITE CKSUM)
-      # Using awk to find the pool name line and extract error counts
-      read_errors=$(echo "$status_output" | awk -v pool="$pool" '$1 == pool {print $3}' | head -1)
-      write_errors=$(echo "$status_output" | awk -v pool="$pool" '$1 == pool {print $4}' | head -1)
-      cksum_errors=$(echo "$status_output" | awk -v pool="$pool" '$1 == pool {print $5}' | head -1)
-      
-      # Default to 0 if parsing failed
-      read_errors=''${read_errors:-0}
-      write_errors=''${write_errors:-0}
-      cksum_errors=''${cksum_errors:-0}
-      
-      echo "zfs_pool_read_errors{pool=\"$pool\"} $read_errors" >> "$TEMP_FILE"
-      echo "zfs_pool_write_errors{pool=\"$pool\"} $write_errors" >> "$TEMP_FILE"
-      echo "zfs_pool_checksum_errors{pool=\"$pool\"} $cksum_errors" >> "$TEMP_FILE"
-      
-      # Scrub information
-      # Look for "scrub repaired X in HH:MM:SS with Y errors on <date>"
-      scrub_line=$(echo "$status_output" | grep -E "scrub repaired|scrub in progress" || true)
-      
-      if echo "$scrub_line" | grep -q "scrub repaired"; then
-        # Extract errors from completed scrub
-        scrub_errors=$(echo "$scrub_line" | grep -oP 'with \K[0-9]+(?= errors)' || echo "0")
-        echo "zfs_pool_scrub_errors{pool=\"$pool\"} $scrub_errors" >> "$TEMP_FILE"
-        
-        # Extract scrub completion date and calculate age
-        # Format: "scrub repaired 0B in 01:23:45 with 0 errors on Sun Jan  5 02:00:01 2025"
-        scrub_date=$(echo "$scrub_line" | grep -oP 'on \K.*$' || true)
-        if [ -n "$scrub_date" ]; then
-          scrub_timestamp=$(date -d "$scrub_date" +%s 2>/dev/null || echo "0")
-          if [ "$scrub_timestamp" != "0" ]; then
-            now=$(date +%s)
-            scrub_age=$((now - scrub_timestamp))
-            echo "zfs_pool_scrub_age_seconds{pool=\"$pool\"} $scrub_age" >> "$TEMP_FILE"
-          fi
-        fi
-      elif echo "$scrub_line" | grep -q "scrub in progress"; then
-        # Scrub is running, report 0 errors (will update when done)
-        echo "zfs_pool_scrub_errors{pool=\"$pool\"} 0" >> "$TEMP_FILE"
-      fi
-    done
+    } > "$TEMP_FILE"
 
     # Atomic move to prevent partial reads
     mv "$TEMP_FILE" "$OUTPUT_FILE"
@@ -568,6 +529,8 @@ in
             # systemd's own unescaping.
             extraFlags = [
               "--collector.systemd.unit-exclude=.+[.](device|scope|slice)|(var-lib-containers|run-containers|run-netns|run-credentials)-.+[.]mount"
+              # What ServiceCrashLooping reads.
+              "--collector.systemd.enable-restarts-metrics"
             ]
             ++ lib.optionals cfg.textfileCollector.enable [
               "--collector.textfile.directory=/var/lib/prometheus-node-exporter"
@@ -596,14 +559,21 @@ in
           description = "Export ZFS pool health metrics for Prometheus";
           after = [ "zfs.target" ];
           wants = [ "zfs.target" ];
+          path = [
+            config.boot.zfs.package
+            pkgs.gawk
+          ];
           serviceConfig = {
             Type = "oneshot";
             ExecStart = zfsHealthScript;
             User = "root"; # Need root to run zpool commands
+            # zpool can hang on a suspended pool, which has to end in a failure.
+            TimeoutStartSec = "1min";
           };
         };
 
-        # Timer to run the exporter every minute
+        # Timer to run the exporter every minute. ZfsMetricsMissing takes this
+        # unit's existence to mean the host has a pool to watch.
         systemd.timers.zfs-health-exporter = {
           description = "Timer for ZFS health metrics exporter";
           wantedBy = [ "timers.target" ];
