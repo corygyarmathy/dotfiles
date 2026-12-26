@@ -2,7 +2,8 @@
 #
 # Behaviour test for how cg.service.backup handles a host running PostgreSQL
 # (#420): that what reaches the restic repository is a dump that restores, and
-# never the live data directory.
+# never the live data directory. Also that the exported time of the last good
+# dump moves only when there is a new one (#582).
 #
 # Everything is read back out of the repository rather than from the dump
 # directory, and the restore is the one docs/runbooks/backups.md documents.
@@ -10,7 +11,7 @@
   name = "backup-postgresql";
 
   nodes.machine =
-    { ... }:
+    { lib, ... }:
     {
       imports = [
         ../modules/services/backup.nix
@@ -48,6 +49,10 @@
         "d /srv/other 0755 root root -"
         "f /srv/other/file 0644 root root - other-state"
       ];
+
+      specialisation.without-postgresql.configuration = {
+        services.postgresql.enable = lib.mkForce false;
+      };
     };
 
   testScript =
@@ -71,6 +76,18 @@
           return machine.succeed(f"restic-{job} ls latest").splitlines()
 
 
+      METRICS = "/var/lib/prometheus-node-exporter/postgresql_dump.prom"
+
+
+      def last_good_dump():
+          # As node_exporter reads it, which is not as root.
+          metrics = machine.succeed(f"runuser -u nobody -- cat {METRICS}")
+          series = 'postgresql_dump_last_success_timestamp_seconds{host="backup"} '
+          values = [m.removeprefix(series) for m in metrics.splitlines() if m.startswith(series)]
+          assert len(values) == 1, metrics
+          return int(values[0])
+
+
       machine.wait_for_unit("postgresql.target")
       psql("CREATE TABLE notes (body text)")
       psql("INSERT INTO notes VALUES ('written-before-first')")
@@ -79,16 +96,30 @@
           machine.fail("systemctl cat postgresqlBackup.timer")
           machine.fail(f"test -e {DUMPS}/all.sql.gz")
 
+      with subtest("a host that has never had a good dump says so"):
+          assert last_good_dump() == 0
+
       with subtest("each job takes its own dump before it reads anything"):
+          before = int(machine.succeed("date +%s"))
           machine.succeed("systemctl start restic-backups-first.service")
+          first_dump = last_good_dump()
+          assert before <= first_dump <= int(machine.succeed("date +%s")), first_dump
           psql("INSERT INTO notes VALUES ('written-before-second')")
           machine.succeed("systemctl start restic-backups-second.service")
+          assert last_good_dump() > first_dump
 
           first = machine.succeed(f"restic-first dump latest {DUMPS}/all.sql.gz | zcat")
           assert "written-before-first" in first
           assert "written-before-second" not in first
           second = machine.succeed(f"restic-second dump latest {DUMPS}/all.sql.gz | zcat")
           assert "written-before-second" in second
+
+      with subtest("each job's metrics name it by a label the scrape leaves alone"):
+          for job in ["first", "second"]:
+              metrics = machine.succeed(f"cat /var/lib/prometheus-node-exporter/restic_backup_{job}.prom")
+              for name in ["success", "timestamp_seconds"]:
+                  series = f'restic_backup_last_run_{name}{{restic_job="{job}",host="backup"}} '
+                  assert series in metrics, metrics
 
       with subtest("the live data directory is not in the snapshot"):
           machine.succeed(f"test -e {DATA_DIR}/PG_VERSION")
@@ -139,27 +170,32 @@
               f"cd / && runuser -u postgres -- psql -d app -tAc \"{held}\" | grep -x 1", timeout=30
           )
           machine.succeed("echo during-hang > /srv/other/file")
+          good_dump = last_good_dump()
 
           machine.succeed("systemctl start restic-backups-first.service", timeout=300)
           machine.succeed("systemctl is-failed postgresqlBackup.service")
           other = machine.succeed("restic-first dump latest /srv/other/file")
           assert other.strip() == "during-hang", other
+          assert last_good_dump() == good_dump
 
           psql("SELECT pg_terminate_backend(pid) FROM pg_locks WHERE mode = 'AccessExclusiveLock' AND relation = 'notes'::regclass")
           machine.succeed(f"rm -r {dropin}", "systemctl daemon-reload")
           machine.succeed("systemctl start restic-backups-first.service")
           machine.fail("systemctl is-failed postgresqlBackup.service")
+          assert last_good_dump() > good_dump
 
       with subtest("PostgreSQL that cannot start is reported, and costs nothing else its backup"):
           machine.succeed("systemctl stop postgresql.service")
           machine.succeed(f"mv {DATA_DIR}/global/pg_control /root/pg_control")
           machine.succeed("echo during-outage > /srv/other/file")
+          good_dump = last_good_dump()
 
           machine.succeed("systemctl start restic-backups-first.service")
           # The dump is skipped, not failed, so this is the unit that alerts.
           machine.succeed("systemctl is-failed postgresql.service")
           other = machine.succeed("restic-first dump latest /srv/other/file")
           assert other.strip() == "during-outage", other
+          assert last_good_dump() == good_dump
           assert f"{DUMPS}/all.sql.gz" in snapshot_files("first")
 
           machine.succeed(f"mv /root/pg_control {DATA_DIR}/global/pg_control")
@@ -179,6 +215,7 @@
           for _ in range(2):
               machine.succeed("systemctl start restic-backups-first.service")
               machine.succeed("systemctl is-failed postgresqlBackup.service")
+              assert last_good_dump() == good_dump
 
           machine.succeed(f"test -e {DUMPS}/all.in-progress.sql.gz")
           files = snapshot_files("first")
@@ -188,5 +225,13 @@
           assert "written-before-second" in kept
           other = machine.succeed("restic-first dump latest /srv/other/file")
           assert other.strip() == "changed", other
+
+      with subtest("a deploy or reboot does not make an old dump look new"):
+          machine.succeed(f"rm {METRICS}", "/run/current-system/activate")
+          assert last_good_dump() == good_dump
+
+      with subtest("a host that stops running PostgreSQL stops reporting a dump"):
+          machine.succeed("/run/current-system/specialisation/without-postgresql/activate")
+          machine.fail(f"test -e {METRICS}")
     '';
 }

@@ -17,7 +17,8 @@
 # → pushes .torrent to qBittorrent → Sonarr/Radarr detect & import
 #
 # This runs as a native NixOS service (not a container) using DynamicUser.
-# State (SQLite DB, filters, IRC config) lives at /var/lib/autobrr.
+# State (SQLite DB, filters, IRC config) lives at /var/lib/private/autobrr;
+# /var/lib/autobrr is only a symlink to it, so back up the former.
 # Config is fully declarative — regenerated from Nix settings on each start.
 {
   config,

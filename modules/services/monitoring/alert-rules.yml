@@ -474,6 +474,17 @@ groups:
           description: "The tunnel has restarted {{ $value }} times in the last 15 minutes - check for stability issues"
   - name: backups
     rules:
+      # A restic job succeeds with an old dump, so ResticBackupFailed cannot see
+      # this. A host with no good dump at all reads 0, so it does not wait 26 hours.
+      - alert: PostgresqlDumpStale
+        expr: time() - postgresql_dump_last_success_timestamp_seconds > 93600
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#postgresqldumpstale"
+          summary: "No good PostgreSQL dump on {{ $labels.host }} in over 26 hours"
+          description: "The restic snapshots carry an old copy of the databases, or none if no dump has ever succeeded. Check: systemctl status postgresql.service postgresqlBackup.service"
       - alert: ResticBackupFailed
         expr: restic_backup_last_run_success == 0
         for: 5m
@@ -481,7 +492,7 @@ groups:
           severity: warning
         annotations:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticbackupfailed"
-          summary: "Restic backup {{ $labels.job }} failed on {{ $labels.host }}"
+          summary: "Restic backup {{ $labels.restic_job }} failed on {{ $labels.host }}"
       - alert: ResticBackupStale
         expr: time() - restic_backup_last_run_timestamp_seconds > 93600
         for: 5m
@@ -489,7 +500,7 @@ groups:
           severity: warning
         annotations:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticbackupstale"
-          summary: "Restic backup {{ $labels.job }} on {{ $labels.host }} hasn't run in over 26 hours"
+          summary: "Restic backup {{ $labels.restic_job }} on {{ $labels.host }} hasn't run in over 26 hours"
   - name: deploy
     rules:
       # A non-zero exit does not tell you which generation is running.

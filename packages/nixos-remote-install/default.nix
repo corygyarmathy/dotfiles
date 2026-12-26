@@ -22,7 +22,9 @@ python3Packages.buildPythonApplication rec {
 
   src = ./src;
 
-  format = "other";
+  # Loose scripts, not a Python project: nothing writes the .dist-info that
+  # nixpkgs' metadata check looks for, and `false` is what skips that check.
+  pyproject = false;
 
   nativeBuildInputs = [ makeWrapper ];
 

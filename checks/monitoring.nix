@@ -457,8 +457,12 @@
               ]
 
           with subtest("the watchdog reaches the heartbeat service, and only that"):
-              machine.wait_until_succeeds(
-                  "curl -sf 'http://localhost:2586/heartbeat/json?poll=1' | grep -q Watchdog",
+              # Paced like messages() above. Polling every second uses up the
+              # allowance Alertmanager shares, and its own delivery is refused
+              # if the first Watchdog is late. How late depends on a hash of
+              # the rule file's path, so any edit to the rules can change it.
+              machine.succeed(
+                  "until curl -sf 'http://localhost:2586/heartbeat/json?poll=1' | grep -q Watchdog; do sleep 6; done",
                   timeout=180,
               )
 

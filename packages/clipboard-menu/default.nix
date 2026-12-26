@@ -3,8 +3,7 @@
 # Under Wayland the clipboard is
 # owned by the source window, so copying from a terminal and closing it lost
 # the copy - a papercut that fires several times a day. cliphist stores
-# history (and, by way of wl-clipboard's CLIPBOARD_STATE, skips offers
-# carrying the secret hint that password managers set); wl-clip-persist keeps
+# history, in memory only (modules/home/desktop/clipboard.nix); wl-clip-persist keeps
 # the current selection alive beyond its source window; this menu recalls
 # history. SUPER+SHIFT+V.
 #
