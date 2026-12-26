@@ -37,8 +37,8 @@ Rate limits apply to visitors from the internet and not to the LAN, where servic
 - cloudflared's error metric now means that Caddy is unreachable. A failed service is a 502 from Caddy, and `ServiceDown` is what reports it.
 - Any process on homelab01 that can reach loopback can claim to be any visitor.
 - Grimmory's OPDS and Komga feeds take a password on every request, and e-readers need them away from home. Guessing there meets only the ordinary limit.
-- An IPv6 visitor is counted by its /64. One who holds a larger block has a budget for each /64 in it.
-- The limiter's memory grows with the number of visitors. A flood from many networks can push Caddy past its memory cap, which restarts it.
+- An IPv6 visitor is counted by its /56. One who holds a larger block has a budget for each /56 in it, which is 256 for a /48. Where a provider gives homes a /64 each, up to 256 of them share a budget.
+- The limiter's memory grows with the number of visitors. A flood from many networks can push Caddy past its memory cap, which restarts it. It is always restarted, so a flood interrupts the services but does not leave them down.
 
 ## Alternatives considered
 

@@ -81,8 +81,10 @@ let
   # counters per zone name across the whole server: a name shared by two
   # vhosts is one budget shared by both.
   #
-  # An IPv6 visitor is counted by its /64, the smallest network a home is
-  # given: every address inside one is the same visitor's to use.
+  # An IPv6 visitor is counted by its /56. Anyone can get a /48, which holds
+  # 65,536 networks of /64: counted by those, one visitor has that many budgets
+  # and can fill Caddy's memory with their buffers. It holds only 256 of /56.
+  # Where a provider gives homes a /64 each, neighbours share a budget.
   #
   # Local clients are exempt. Services call each other through this proxy, so
   # Seerr signing its users in to Jellyfin would spend one client's logins.
@@ -106,7 +108,7 @@ let
             not client_ip ${localRanges}
           }
           key {client_ip}
-          ipv6_prefix 64
+          ipv6_prefix 56
           events ${toString events}
           window 1m
         }
@@ -119,7 +121,7 @@ let
             not client_ip ${localRanges}
           }
           key {client_ip}
-          ipv6_prefix 64
+          ipv6_prefix 56
           events 20
           window 5m
         }
@@ -306,6 +308,11 @@ in
 
     # Caddy systemd service configuration
     systemd.services.caddy = {
+      # nixpkgs stops restarting Caddy after 10 starts in 4 hours. A flood that
+      # keeps reaching MemoryMax would then take every service down until
+      # someone started it by hand.
+      startLimitIntervalSec = lib.mkForce 0;
+
       serviceConfig = {
         # Load Cloudflare token as environment variable
         # The file should contain: CF_API_TOKEN=your-token-here

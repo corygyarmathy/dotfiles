@@ -281,11 +281,12 @@
         machine.succeed(visitor("203.0.113.4", args="-f"))
         machine.succeed(visitor("203.0.113.4", args="-f", path="/login"))
 
-    with subtest("an IPv6 visitor cannot escape a limit by changing address"):
+    with subtest("an IPv6 visitor cannot escape a limit by changing network"):
+        # Each request comes from a different /64 of one /56.
         codes = [
             machine.succeed(
                 visitor(
-                    f"2001:db8:0:1::{n:x}",
+                    f"2001:db8:0:{n:x}::1",
                     args="-X POST -o /dev/null -w '%{http_code}'",
                     path="/login",
                 )
@@ -295,7 +296,11 @@
         assert codes.count("200") == 20, codes
         assert codes.count("429") == 5, codes
         # The next network is another visitor.
-        machine.succeed(visitor("2001:db8:0:2::1", args="-f -X POST", path="/login"))
+        machine.succeed(visitor("2001:db8:0:100::1", args="-f -X POST", path="/login"))
+
+    with subtest("a flood that restarts caddy cannot keep it down"):
+        limit = machine.succeed("systemctl show caddy -P StartLimitIntervalUSec").strip()
+        assert limit == "0", limit
 
     with subtest("a refused route is refused to the internet only"):
         code = "-o /dev/null -w '%{http_code}'"
