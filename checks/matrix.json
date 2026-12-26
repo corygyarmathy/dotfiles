@@ -30,6 +30,7 @@
   "firmware-updates",
   "fmt-gate",
   "grafana",
+  "greeter",
   "home-assistant",
   "host-alive",
   "led-matrix",
