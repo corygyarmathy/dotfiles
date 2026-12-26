@@ -139,6 +139,27 @@ let
       restic_backup_last_run_success{restic_job="${name}",host="${config.networking.hostName}"} $SUCCESS
       EOF
     '';
+
+  postgresqlMetricsFile = "/var/lib/prometheus-node-exporter/postgresql_dump.prom";
+
+  # Read from the dumps themselves, so nothing has to remember the time across
+  # a failed or skipped run. A run moves the last good dump to `.prev` before it
+  # starts, and leaves it there if it fails. 0 when there is no good dump.
+  postgresqlMetricsScript = pkgs.writeShellScript "postgresql-dump-metrics" ''
+    set -eu
+    PATH=${lib.makeBinPath [ pkgs.coreutils ]}
+
+    mkdir -p ${builtins.dirOf postgresqlMetricsFile}
+    last="$(stat -c %Y ${postgresqlDumps}/all.sql* ${postgresqlDumps}/all.prev.sql* 2>/dev/null | sort -n | tail -n 1)"
+
+    # node_exporter must never read a half-written file.
+    cat > ${postgresqlMetricsFile}.tmp <<EOF
+    # HELP postgresql_dump_last_success_timestamp_seconds Unix timestamp of the last good PostgreSQL dump, 0 if there is none
+    # TYPE postgresql_dump_last_success_timestamp_seconds gauge
+    postgresql_dump_last_success_timestamp_seconds{host="${config.networking.hostName}"} ''${last:-0}
+    EOF
+    mv ${postgresqlMetricsFile}.tmp ${postgresqlMetricsFile}
+  '';
 in
 {
   # Reads config.cg.fleet, so it declares it - see modules/nixos/fleet.nix.
@@ -349,6 +370,9 @@ in
         # table lock would hold up every job without anything having failed.
         # Shorter than the gap between the nightly jobs.
         postgresqlBackup.serviceConfig.TimeoutStartSec = "15min";
+        # Only reached when the dump succeeded. `+` because the dump runs as
+        # postgres, which cannot write to the metrics directory.
+        postgresqlBackup.serviceConfig.ExecStartPost = "+${postgresqlMetricsScript}";
       }
       // lib.mapAttrs' (
         name: _:
@@ -363,6 +387,12 @@ in
       "d ${builtins.dirOf cfg.incomingPath} 0755 root root -"
       "d ${cfg.incomingPath} 0700 coryg users -"
     ];
+
+    # Also on activation, so a host whose dump has never succeeded reports 0
+    # instead of nothing. A host that no longer runs PostgreSQL must stop
+    # reporting, or its last dump would only get older.
+    system.activationScripts.postgresqlDumpMetrics =
+      if hasPostgresql then "${postgresqlMetricsScript}" else "rm -f ${postgresqlMetricsFile}";
 
     # A renamed or removed repository leaves its old restic_backup_<name>.prom
     # behind: nothing ever runs to update or delete it once the systemd unit
