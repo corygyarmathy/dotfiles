@@ -11,6 +11,12 @@ is not backed up. If that dump fails or takes over 15 minutes,
 previous dump. If PostgreSQL cannot start, the dump is skipped, the alert names
 `postgresql.service` instead, and the previous dump is carried in the same way.
 
+autobrr's SQLite database works the same way: each job first copies it to
+`/var/backup/autobrr/autobrr.db` (`backup-sqlite-autobrr.service`), and the live
+file is not backed up. If the copy fails or takes over 10 minutes,
+`SystemdUnitFailed` names that unit, and the snapshot carries the last good copy
+as `autobrr.prev.db` and no `autobrr.db`.
+
 Metrics per job/repo: `restic_backup_last_run_success` and
 `..._last_run_timestamp_seconds`. The PostgreSQL dump has its own:
 `postgresql_dump_last_success_timestamp_seconds`, 0 if there is no good dump.
@@ -147,6 +153,46 @@ homelab01, with `miniflux` as the example:
     sudo -u postgres pg_ctl -D "$work/data" stop
     cd / && rm -r "$work"
     ```
+
+## Restoring autobrr
+
+Its filters, indexers and settings are all in one SQLite database. In a snapshot
+that is `/var/backup/autobrr/autobrr.db`, not the path autobrr uses. As root on
+homelab01:
+
+1. Fetch the copy and check it. `restic-onedrive` is the same command for the
+   offsite repo.
+
+    ```bash
+    restic-cross-server snapshots
+    work=$(mktemp -d /var/tmp/autobrr-restore.XXXXXX)
+    restic-cross-server restore <snapshot> --target "$work" --include /var/backup/autobrr
+    ls -l "$work/var/backup/autobrr"
+    sqlite3 "$work/var/backup/autobrr/autobrr.db" 'PRAGMA integrity_check'
+    ```
+
+    If there is only an `autobrr.prev.db`, that night's copy failed and this is
+    the last good one: its date says how old, and it goes in place of
+    `autobrr.db` below. Snapshots from before these copies hold
+    `/var/lib/private/autobrr/autobrr.db` instead, copied while in use, so do
+    not skip the check. The oldest hold only the `/var/lib/autobrr` symlink, and
+    no data.
+
+2. Replace the live database. This discards what is in it now, so the old one is
+   moved aside, along with its `-wal` file: SQLite would apply that to the
+   restored database.
+
+    ```bash
+    systemctl stop autobrr.service
+    state=/var/lib/private/autobrr
+    mkdir "$work/replaced"
+    find "$state" -maxdepth 1 -name 'autobrr.db*' ! -name '*.backup' -exec mv -t "$work/replaced" {} +
+    cp "$work/var/backup/autobrr/autobrr.db" "$state/autobrr.db"
+    chown --reference="$state" "$state/autobrr.db"
+    systemctl start autobrr.service
+    ```
+
+3. Once the filters and indexers are back in the web UI, `rm -r "$work"`.
 
 ## Snapshots that outlive the retention policy
 

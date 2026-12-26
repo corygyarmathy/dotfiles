@@ -14,6 +14,10 @@
 # On a host that runs PostgreSQL, every job dumps the cluster first and backs
 # up the dump instead of the live data directory, which is not restorable when
 # copied from under a running server. The host lists neither path.
+#
+# A SQLite database is the same problem in one file. A service that has one
+# names it in `sqliteDatabases`, and every job backs up a fresh copy of it
+# instead of the live file.
 {
   config,
   lib,
@@ -52,6 +56,45 @@ let
 
   hasPostgresql = config.services.postgresql.enable;
   postgresqlDumps = config.services.postgresqlBackup.location;
+
+  sqliteCopies = name: "/var/backup/${name}";
+
+  # The old copy is renamed before the new one starts, not after it fails:
+  # however a run ends, nothing but a finished copy has the plain name.
+  sqliteCopyScript =
+    name: database:
+    pkgs.writeShellScript "backup-sqlite-${name}" ''
+      set -eu
+      PATH=${
+        lib.makeBinPath [
+          pkgs.coreutils
+          pkgs.sqlite
+        ]
+      }
+      umask 0077
+
+      mkdir -p ${sqliteCopies name}
+      cd ${sqliteCopies name}
+      rm -f ${name}.in-progress.db*
+      if [ -e ${name}.db ]; then
+        mv -f ${name}.db ${name}.prev.db
+      fi
+
+      # sqlite3 would create a missing database, and copy it.
+      if [ ! -f ${lib.escapeShellArg database} ]; then
+        echo ${lib.escapeShellArg "${database} does not exist"} >&2
+        exit 1
+      fi
+      sqlite3 -bail -cmd '.timeout 30000' ${lib.escapeShellArg database} '.backup ${name}.in-progress.db'
+
+      mv ${name}.in-progress.db ${name}.db
+      rm -f ${name}.prev.db
+    '';
+
+  # What each job starts, and waits for, before it reads anything.
+  copyUnits =
+    lib.optional hasPostgresql "postgresqlBackup.service"
+    ++ map (name: "backup-sqlite-${name}.service") (lib.attrNames cfg.sqliteDatabases);
 
   # A DynamicUser service's /var/lib/<name> is a symlink into /var/lib/private.
   # Restic stores a symlink as a symlink, so backing up that path succeeds and
@@ -209,6 +252,22 @@ in
       description = "Additional exclude patterns (added to default excluded)";
     };
 
+    sqliteDatabases = mkOption {
+      type = types.attrsOf types.str;
+      default = { };
+      description = ''
+        SQLite databases to back up as a consistent copy. Each job copies them
+        to /var/backup/<name>/<name>.db first and backs that up; the live
+        files are excluded. If a copy fails its unit fails, the job still
+        runs, and the last good copy is carried as <name>.prev.db.
+
+        Set by the module that runs the service, beside its other settings.
+      '';
+      example = {
+        autobrr = "/var/lib/private/autobrr/autobrr.db";
+      };
+    };
+
     schedule = mkOption {
       type = types.str;
       default = "03:00";
@@ -266,7 +325,12 @@ in
   };
 
   config = mkIf cfg.enable {
-    environment.systemPackages = with pkgs; [ restic ] ++ lib.optional hasRcloneRepo rclone;
+    environment.systemPackages =
+      with pkgs;
+      [ restic ]
+      ++ lib.optional hasRcloneRepo rclone
+      # To check a restored copy by hand.
+      ++ lib.optional (cfg.sqliteDatabases != { }) sqlite;
 
     assertions = [
       {
@@ -316,7 +380,10 @@ in
       passwordFile = config.sops.secrets."backups/restic/password".path;
 
       # What to back up
-      paths = cfg.paths ++ lib.optional hasPostgresql postgresqlDumps;
+      paths =
+        cfg.paths
+        ++ lib.optional hasPostgresql postgresqlDumps
+        ++ map sqliteCopies (lib.attrNames cfg.sqliteDatabases);
       exclude =
         cfg.exclude
         ++ cfg.extraExclude
@@ -324,7 +391,15 @@ in
           config.services.postgresql.dataDir
           # What a failed dump leaves behind.
           "${postgresqlDumps}/*.in-progress.sql*"
-        ];
+        ]
+        ++ lib.concatLists (
+          mapAttrsToList (name: database: [
+            database
+            "${database}-wal"
+            "${database}-shm"
+            "${sqliteCopies name}/*.in-progress.db*"
+          ]) cfg.sqliteDatabases
+        );
 
       timerConfig = {
         Persistent = true; # Run if missed (e.g., server was off)
@@ -359,13 +434,36 @@ in
       startAt = [ ];
     };
 
-    # `wants`, not `requires`: a failed dump raises SystemdUnitFailed, and must
-    # not also cost the host the backup of everything that is not PostgreSQL.
-    # The job then carries the last good dump, which the dump unit keeps. If
-    # PostgreSQL itself cannot start, the dump is skipped rather than failed and
-    # the alert names postgresql.service instead.
-    systemd.services = mkIf hasPostgresql (
-      {
+    systemd.services = lib.mkMerge [
+      # `wants`, not `requires`: a failed dump or copy raises
+      # SystemdUnitFailed, and must not also cost the host the backup of
+      # everything else. The job then carries the last good one, which the
+      # failed unit keeps. If PostgreSQL itself cannot start, the dump is
+      # skipped rather than failed and the alert names postgresql.service
+      # instead.
+      (lib.mapAttrs' (
+        name: _:
+        lib.nameValuePair "restic-backups-${name}" {
+          wants = copyUnits;
+          after = copyUnits;
+        }
+      ) cfg.repositories)
+
+      (lib.mapAttrs' (
+        name: database:
+        lib.nameValuePair "backup-sqlite-${name}" {
+          description = "Copy ${name}'s SQLite database for backup";
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = sqliteCopyScript name database;
+            # A oneshot has no start timeout by default, and a database that is
+            # never free long enough to copy would hold up every job.
+            TimeoutStartSec = "10min";
+          };
+        }
+      ) cfg.sqliteDatabases)
+
+      (mkIf hasPostgresql {
         # A oneshot has no start timeout by default, so a dump waiting on a
         # table lock would hold up every job without anything having failed.
         # Shorter than the gap between the nightly jobs.
@@ -373,15 +471,8 @@ in
         # Only reached when the dump succeeded. `+` because the dump runs as
         # postgres, which cannot write to the metrics directory.
         postgresqlBackup.serviceConfig.ExecStartPost = "+${postgresqlMetricsScript}";
-      }
-      // lib.mapAttrs' (
-        name: _:
-        lib.nameValuePair "restic-backups-${name}" {
-          wants = [ "postgresqlBackup.service" ];
-          after = [ "postgresqlBackup.service" ];
-        }
-      ) cfg.repositories
-    );
+      })
+    ];
 
     systemd.tmpfiles.rules = lib.optionals (cfg.incomingPath != null) [
       "d ${builtins.dirOf cfg.incomingPath} 0755 root root -"

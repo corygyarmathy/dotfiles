@@ -9,6 +9,7 @@
   "auto-upgrade-build-gate",
   "automerge-nudge",
   "backup-postgresql",
+  "backup-sqlite",
   "bless-boot-guard",
   "ci-already-tested",
   "ci-closure-changes",

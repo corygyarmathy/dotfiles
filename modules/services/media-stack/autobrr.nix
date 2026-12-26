@@ -18,7 +18,8 @@
 #
 # This runs as a native NixOS service (not a container) using DynamicUser.
 # State (SQLite DB, filters, IRC config) lives at /var/lib/private/autobrr;
-# /var/lib/autobrr is only a symlink to it, so back up the former.
+# /var/lib/autobrr is only a symlink to it, so back up the former. The
+# database is backed up as a copy: see docs/runbooks/backups.md to restore it.
 # Config is fully declarative — regenerated from Nix settings on each start.
 {
   config,
@@ -31,9 +32,12 @@ let
   stack = config.cg.service.media-stack;
 in
 {
-  # Contributes to config.cg.publish, so it declares it - see
-  # modules/nixos/publish.nix.
-  imports = [ ../../nixos/publish.nix ];
+  # Contributes to config.cg.publish and config.cg.service.backup, so it
+  # declares them - see modules/nixos/publish.nix.
+  imports = [
+    ../../nixos/publish.nix
+    ../backup.nix
+  ];
 
   options.cg.service.autobrr = {
     enable = lib.mkEnableOption "Autobrr torrent automation";
@@ -49,6 +53,13 @@ in
     # Published under its own name at the module's own port; whether it
     # answers from outside the LAN is the host's call.
     cg.publish.autobrr.port = cfg.port;
+
+    cg.service.backup = {
+      sqliteDatabases.autobrr = "/var/lib/private/autobrr/autobrr.db";
+      # The copies autobrr makes of its own database before a migration.
+      # restic keeps the history already.
+      extraExclude = [ "/var/lib/private/autobrr/*.backup" ];
+    };
 
     # Require media-stack infrastructure
     assertions = [
