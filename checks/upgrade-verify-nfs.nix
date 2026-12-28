@@ -17,6 +17,8 @@
     server =
       { pkgs, ... }:
       {
+        imports = [ ../modules/nixos/nfsdcld.nix ];
+
         networking.hostName = "server";
         system.stateVersion = "24.11";
         services.nfs.server = {
