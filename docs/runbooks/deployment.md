@@ -84,7 +84,8 @@ found units failing that were not failing before the upgrade - the new
 generation came up broken. "Failing" includes units that never reach the
 terminal failed state because something keeps retrying them: services stuck
 restarting (a container waiting for `/srv/media` shows as
-`activating (start-pre)`) and mounts stuck `activating`. It excludes the
+`activating (start-pre)`) and mounts stuck `activating`. A unit that restarts
+twice within a minute counts too, even if it shows as `active`. It excludes the
 upgrade machinery itself (`nixos-upgrade`, `nixos-upgrade-verify`), whose failures are [NixosDeployFailed](#nixosdeployfailed)'s
 business, so a name in the journal is a genuine symptom.
 

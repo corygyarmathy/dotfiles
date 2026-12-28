@@ -107,6 +107,7 @@
           rollback.enable = true;
           settleSeconds = 5;
           settleTimeoutSeconds = 5;
+          restartWatchSeconds = 8;
           recheckSchedule = null;
           nfs = { inherit (storage.nfsClients) server units; };
         };

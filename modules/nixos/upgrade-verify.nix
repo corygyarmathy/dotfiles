@@ -224,21 +224,54 @@ let
   # Missing it there would be missing it altogether, so that state is read the
   # same way.
   #
+  # No state shows a unit that gets as far as running before it dies: it is
+  # `active` for part of every attempt, and looks healthy then. So the restart
+  # counts are also read twice, `restartWatchSeconds` apart. Two restarts in
+  # between is a loop; one may be the attempt that worked, such as a container
+  # whose NFS server has just come back. The total says nothing by itself, since
+  # it keeps counting restarts the unit has long recovered from.
+  #
   # One list-units call for all states, so a unit moving between them cannot
   # fall in the gap between them.
   failingUnits = pkgs.writeShellScript "nixos-failing-units" ''
     set -uo pipefail
-    ${pkgs.systemd}/bin/systemctl list-units --state=failed,activating,deactivating --plain --no-legend --no-pager \
-      | while read -r unit _load active sub _; do
-        case "$active:$sub:$unit" in
-          failed:* | activating:auto-restart*:* | activating:*.mount) ;;
-          *)
-            restarts="$(${pkgs.systemd}/bin/systemctl show --property=NRestarts --value -- "$unit")"
-            [ "''${restarts:-0}" -gt 0 ] || continue
-            ;;
-        esac
-        printf '%s\n' "$unit"
-      done | ${pkgs.coreutils}/bin/sort -u
+
+    # "<unit> <restarts>" for every loaded service.
+    restart_counts() {
+      ${pkgs.systemd}/bin/systemctl show --property=Id,NRestarts -- '*.service' \
+        | ${pkgs.gawk}/bin/awk -F= '
+            $1 == "Id" { id = $2 }
+            $1 == "NRestarts" { n = $2 }
+            $0 == "" { if (id != "") print id, n + 0; id = ""; n = 0 }
+            END { if (id != "") print id, n + 0 }
+          '
+    }
+
+    declare -A before
+    while read -r unit restarts; do
+      before["$unit"]="$restarts"
+    done < <(restart_counts)
+    ${pkgs.coreutils}/bin/sleep ${toString cfg.restartWatchSeconds}
+
+    {
+      while read -r unit restarts; do
+        if [ "$((restarts - ''${before["$unit"]:-0}))" -ge 2 ]; then
+          printf '%s\n' "$unit"
+        fi
+      done < <(restart_counts)
+
+      ${pkgs.systemd}/bin/systemctl list-units --state=failed,activating,deactivating --plain --no-legend --no-pager \
+        | while read -r unit _load active sub _; do
+          case "$active:$sub:$unit" in
+            failed:* | activating:auto-restart*:* | activating:*.mount) ;;
+            *)
+              restarts="$(${pkgs.systemd}/bin/systemctl show --property=NRestarts --value -- "$unit")"
+              [ "''${restarts:-0}" -gt 0 ] || continue
+              ;;
+          esac
+          printf '%s\n' "$unit"
+        done
+    } | ${pkgs.coreutils}/bin/sort -u
   '';
 
   # Exits 0 only if the NFS server is known to be away: nothing answers on its
@@ -615,6 +648,22 @@ in
       '';
     };
 
+    restartWatchSeconds = lib.mkOption {
+      type = lib.types.ints.positive;
+      default = 60;
+      description = ''
+        How long to watch restart counts for, once things have settled. A unit
+        that restarts twice in that time counts as failing, whatever state it
+        is in. A loop slower than that is only noticed if it happens to be
+        between attempts when looked at.
+
+        The pre-upgrade baseline watches for as long, so this delays the start
+        of every upgrade too. Keep it no longer than a waiting container's
+        attempt (`media-stack.storage.mountWaitSeconds`), or one that is only
+        waiting can restart twice.
+      '';
+    };
+
     settleTimeoutSeconds = lib.mkOption {
       type = lib.types.ints.positive;
       default = 300;
@@ -727,9 +776,9 @@ in
       serviceConfig = {
         Type = "oneshot";
         ExecStart = verifyScript;
-        # Comfortably more than settleSeconds + settleTimeoutSeconds, so the
-        # unit's own timeout never pre-empts the checks it is running.
-        TimeoutStartSec = cfg.settleSeconds + cfg.settleTimeoutSeconds + 600;
+        # Comfortably more than the waits add up to, so the unit's own timeout
+        # never pre-empts the checks it is running.
+        TimeoutStartSec = cfg.settleSeconds + cfg.settleTimeoutSeconds + cfg.restartWatchSeconds + 600;
       };
       path = [
         pkgs.coreutils # comm, sort, stat, timeout, tr
