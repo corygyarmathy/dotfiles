@@ -59,6 +59,7 @@
         # restart, and the globalTimeout is 600s.
         settleSeconds = 1;
         settleTimeoutSeconds = 10;
+        restartWatchSeconds = 3;
 
         # The timer stays detached (below), so this never fires on its own -
         # the "schedule verifies a generation nothing announced" subtest starts
@@ -109,6 +110,33 @@
             exit 1
           '';
           ExecStart = "${pkgs.coreutils}/bin/sleep infinity";
+          Restart = "on-failure";
+        };
+      };
+
+      # Gets as far as running before it dies, so it is "active" most of the time.
+      systemd.services.cg-verify-active-loop = {
+        description = "Unit that starts, then dies, every time";
+        startLimitIntervalSec = 0;
+        serviceConfig = {
+          ExecStart = pkgs.writeShellScript "cg-dies-young" ''
+            ${pkgs.coreutils}/bin/sleep 0.5
+            exit 1
+          '';
+          Restart = "on-failure";
+        };
+      };
+
+      # Fails three times, then runs for good.
+      systemd.services.cg-verify-recovered = {
+        description = "Unit that needed a few attempts";
+        startLimitIntervalSec = 0;
+        serviceConfig = {
+          ExecStart = pkgs.writeShellScript "cg-fourth-time-lucky" ''
+            echo >> /run/cg-attempts
+            [ "$(${pkgs.coreutils}/bin/wc -l < /run/cg-attempts)" -gt 3 ] || exit 1
+            exec ${pkgs.coreutils}/bin/sleep infinity
+          '';
           Restart = "on-failure";
         };
       };
@@ -189,6 +217,7 @@
         rollback.enable = true;
         settleSeconds = 1;
         settleTimeoutSeconds = 10;
+        restartWatchSeconds = 3;
         # Nothing fires on its own here; the subtest owns the timing.
         recheckSchedule = null;
       };
@@ -247,6 +276,7 @@
         rollback.enable = true;
         settleSeconds = 1;
         settleTimeoutSeconds = 10;
+        restartWatchSeconds = 3;
         recheckSchedule = null;
       };
 
@@ -323,6 +353,18 @@
             " | grep -o '/nix/store/[^ ;]*-nixos-upgrade-baseline' | head -n1)"
         )
         return machine.succeed("cat {}/failed-units-baseline".format(STATE)).split()
+
+
+    def detector():
+        return machine.succeed(
+            "script=$(systemctl show nixos-upgrade-verify -p ExecStart --value"
+            " | grep -o '/nix/store/[^ ;]*-nixos-upgrade-verify' | head -n1);"
+            " grep -o '/nix/store/[^ ]*-nixos-failing-units' $script | head -n1"
+        ).strip()
+
+
+    def failing_units():
+        return machine.succeed(detector()).split()
 
 
     def assert_blessed():
@@ -459,6 +501,32 @@
 
         machine.succeed("rm /run/cg-cleanup-hold")
         clear("cg-verify-cleaning-up.service")
+
+    with subtest("a unit that keeps dying counts even while it is active"):
+        machine.succeed("systemctl start cg-verify-active-loop.service")
+        # Repeated, because one look can land outside "active" by luck.
+        for _ in range(4):
+            assert "cg-verify-active-loop.service" in failing_units()
+
+        journal = arm(staged=current, rolled_back_ago=60)
+        assert "cg-verify-active-loop" in journal, journal
+        clear("cg-verify-active-loop.service")
+
+    with subtest("a unit that restarted and recovered does not"):
+        machine.succeed("systemctl start cg-verify-recovered.service")
+        machine.wait_until_succeeds("test $(wc -l < /run/cg-attempts) -eq 4")
+        machine.succeed("test $(systemctl show cg-verify-recovered -p NRestarts --value) -eq 3")
+        prepare(staged=current)
+        assert_blessed()
+
+        # One more restart while being watched can be the one that worked.
+        failing = machine.succeed(
+            f"{detector()} > /run/cg-failing & sleep 1;"
+            " systemctl kill -s KILL cg-verify-recovered.service; wait; cat /run/cg-failing"
+        )
+        machine.succeed("test $(systemctl show cg-verify-recovered -p NRestarts --value) -eq 4")
+        assert "cg-verify-recovered.service" not in failing, failing
+        machine.succeed("systemctl stop cg-verify-recovered.service")
 
     with subtest("a mount that keeps failing is one failure in either state"):
         machine.succeed("touch /run/cg-mount-hang")
