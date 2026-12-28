@@ -3,7 +3,7 @@
 # Optionally routes through Gluetun VPN for privacy
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:8080
+# 1. Access web UI at https://downloads.<domain>
 # 2. Default credentials are in the container logs (first run)
 # 3. Configure download paths:
 #    - Default Save Path: /data/downloads/complete
@@ -158,16 +158,16 @@ in
           "${stack.configPath}/gluetun:/gluetun"
         ];
         ports = [
-          "${toString cfg.port}:8080"
-          "8000:8000"
+          "127.0.0.1:${toString cfg.port}:8080"
+          "127.0.0.1:8000:8000"
         ]
         ++ lib.optionals config.cg.service.cross-seed.enable [
-          "${toString config.cg.service.cross-seed.port}:2468"
+          "127.0.0.1:${toString config.cg.service.cross-seed.port}:2468"
         ]
         # Shelfmark shares this namespace too, so its UI is published here for
         # the same reason cross-seed's is.
         ++ lib.optionals config.cg.service.shelfmark.enable [
-          "${toString config.cg.service.shelfmark.port}:${toString config.cg.service.shelfmark.port}"
+          "127.0.0.1:${toString config.cg.service.shelfmark.port}:${toString config.cg.service.shelfmark.port}"
         ];
         extraOptions = [
           "--pull=newer"
@@ -211,7 +211,7 @@ in
           "${stack.dataPath}/downloads:/data/downloads"
         ];
         ports = [
-          "${toString cfg.port}:8080"
+          "127.0.0.1:${toString cfg.port}:8080"
           "6881:6881"
           "6881:6881/udp"
         ];
@@ -405,7 +405,7 @@ in
 
     # Firewall
     networking.firewall = {
-      allowedTCPPorts = [ cfg.port ] ++ lib.optionals (!cfg.vpn.enable) [ 6881 ];
+      allowedTCPPorts = lib.optionals (!cfg.vpn.enable) [ 6881 ];
       allowedUDPPorts = lib.optionals (!cfg.vpn.enable) [ 6881 ];
     };
   };

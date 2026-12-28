@@ -2,7 +2,7 @@
 # Automatically searches for missing and upgradeable media
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://hostname:9705
+# 1. Access web UI at https://huntarr.<domain>
 # 2. Add Sonarr connection:
 #    - URL: http://sonarr:8989
 #    - API key from Sonarr Settings -> General
@@ -60,7 +60,7 @@ in
       volumes = [
         "${stack.configPath}/huntarr:/config"
       ];
-      ports = [ "${toString cfg.port}:9705" ];
+      ports = [ "127.0.0.1:${toString cfg.port}:9705" ];
       extraOptions = [
         "--pull=newer"
         "--network=arr-network"
@@ -72,8 +72,5 @@ in
       after = [ "podman-network-arr.service" ];
       requires = [ "podman-network-arr.service" ];
     };
-
-    # Firewall
-    networking.firewall.allowedTCPPorts = [ cfg.port ];
   };
 }

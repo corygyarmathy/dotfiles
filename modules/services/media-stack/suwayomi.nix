@@ -3,7 +3,7 @@
 # and download chapters to disk as CBZ for Grimmory and Kavita to serve.
 #
 # SETUP AFTER DEPLOYMENT:
-# 1. Access web UI at http://homelab02:4567 (or https://suwayomi.gyarmathy.co)
+# 1. Access web UI at https://suwayomi.<domain>
 # 2. Add an extension repository under Settings -> Browse -> Extension repos.
 #    None ship here: the repositories carry the source list, and which sources
 #    to run is an operator decision, the same way Shelfmark ships no sources.
@@ -97,10 +97,8 @@ in
       user = "suwayomi";
       group = stack.group;
 
-      openFirewall = true;
-
       settings.server = {
-        ip = "0.0.0.0";
+        ip = "127.0.0.1";
         port = cfg.port;
 
         # Both keys verified against server-reference.conf inside the packaged

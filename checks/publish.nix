@@ -23,6 +23,10 @@
 #      0016) and is a vhost on the host that carries it. This is the assertion that would have caught the
 #      original drift, so it runs against the real hosts, not a fixture.
 #
+#   3. No port goes around Caddy. A published service's own port is not also
+#      open on the LAN, where it would answer without TLS, the LAN-only
+#      allowlist or a rate limit. The ports that have to be are named below.
+#
 # Evaluation only, no VM: everything here is a question about generated
 # configuration, and checks/reverse-proxy.nix already boots Caddy against a
 # `cg.publish` registry to prove the vhosts it generates actually serve.
@@ -185,7 +189,65 @@ let
     ++ map (rule: "${name}: ${rule.hostname} does not go through Caddy") bypassing;
 
   # ==========================================================================
-  # 3. Every server is watched from outside itself (item 9 of the
+  # 3. No port goes around Caddy
+  # ==========================================================================
+  #
+  # A container's `ports` are read as well as the firewall, because podman
+  # forwards a published port ahead of the firewall's rules: closing the port
+  # there does nothing, and it answers on the LAN unless bound to loopback.
+
+  # Entries of `cg.publish` that are reached without Caddy, and by whom.
+  reachedDirectly = {
+    homelab01 = [
+      "alive" # the other host's Caddy, for the tunnel
+      "jellyfin" # players on the LAN that find the server by discovery
+      "prowlarr" # cross-seed and Shelfmark, from the VPN's namespace
+    ];
+    homelab02 = [ "alive" ];
+  };
+
+  # Host ports of every container port not bound to loopback. The host port is
+  # the one before the last, whether or not an address comes first.
+  containerPorts =
+    cfg:
+    lib.concatMap (
+      container:
+      lib.concatMap (
+        mapping:
+        let
+          parts = lib.splitString ":" mapping;
+        in
+        lib.optional (!lib.hasPrefix "127.0.0.1:" mapping) (
+          lib.toInt (lib.elemAt parts (lib.length parts - 2))
+        )
+      ) container.ports
+    ) (lib.attrValues cfg.virtualisation.oci-containers.containers);
+
+  directFailures =
+    name:
+    let
+      cfg = self.nixosConfigurations.${name}.config;
+      firewall = cfg.networking.firewall.allowedTCPPorts;
+      containers = containerPorts cfg;
+      onLan = lib.filterAttrs (
+        _: svc: svc.upstream == "localhost" && lib.elem svc.port (firewall ++ containers)
+      ) cfg.cg.publish;
+      expected = reachedDirectly.${name};
+      actual = lib.attrNames onLan;
+    in
+    map (entry: "${name}: cg.publish.${entry} is open on the LAN as well as through Caddy") (
+      lib.subtractLists expected actual
+    )
+    ++ map (entry: "${name}: cg.publish.${entry} is listed as reached directly, but is not open") (
+      lib.subtractLists actual expected
+    )
+    ++ map (
+      port:
+      "${name}: a container publishes port ${toString port} to the LAN, which the firewall does not list"
+    ) (lib.subtractLists firewall containers);
+
+  # ==========================================================================
+  # 4. Every server is watched from outside itself (item 9 of the
   #    deployment-hardening plan)
   # ==========================================================================
   #
@@ -286,6 +348,7 @@ let
       "homelab01"
       "homelab02"
     ]
+    ++ lib.concatMap directFailures (lib.attrNames reachedDirectly)
     ++ remoteFailures
     ++ lib.optional alivePortDiffer "server host-alive ports disagree - the tunnel owner's route to the peer reads its own host's port, so both servers must match";
 in
