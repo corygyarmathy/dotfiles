@@ -3,11 +3,18 @@
 # formatter of its own (prettier.lua). LazyVim and project-fmt are stubs: the
 # first is only a registry called before a save, and the second is slow on
 # purpose, so that a test can act while a format is running.
+#
+# Then the other linters and formatters that could run a repository's code
+# (tools.lua), with the real nvim-lint and LazyVim's own settings for them.
 {
-  runCommand,
+  runCommandCC,
   writeShellScriptBin,
   neovim-unwrapped,
   prettier,
+  go,
+  golangci-lint,
+  markdownlint-cli2,
+  sqlfluff,
   vimPlugins,
 }:
 let
@@ -16,11 +23,15 @@ let
     if [ "$1" = --stdin ]; then sed 's/ *= */ = /'; else sed -i 's/ *= */ = /' "$1"; fi
   '';
 in
-runCommand "check-nvim-project-fmt"
+runCommandCC "check-nvim-project-fmt"
   {
     nativeBuildInputs = [
       neovim-unwrapped
       prettier
+      go
+      golangci-lint
+      markdownlint-cli2
+      sqlfluff
       stubProjectFmt
     ];
   }
@@ -29,7 +40,11 @@ runCommand "check-nvim-project-fmt"
     mkdir -p "$HOME/.local/state/nvim" config/lua/plugins
     cp ${../../configs/nvim/lua}/*.lua config/lua/
     cp ${../../configs/nvim/lua/plugins/conform.nvim.lua} config/lua/plugins/conform_spec.lua
+    cp ${../../configs/nvim/lua/plugins/nvim-lint.lua} config/lua/plugins/lint_spec.lua
+    mkdir -p "$HOME/.config/nvim"
+    cp ${../../.markdownlint-cli2.yaml} "$HOME/.config/nvim/.markdownlint-cli2.yaml"
     export CONFIG="$PWD/config" CONFORM=${vimPlugins.conform-nvim}
+    export LINT=${vimPlugins.nvim-lint} LAZYVIM=${vimPlugins.LazyVim}
 
     failed=0
     for case in $(sed -n 's/^cases\.\([a-z_]*\) = .*/\1/p' ${./cases.lua}); do
@@ -47,19 +62,24 @@ runCommand "check-nvim-project-fmt"
       fi
     done
 
-    for case in $(sed -n 's/^function cases\.\([a-z0-9_]*\)().*/\1/p' ${./prettier.lua}); do
-      dir="$PWD/prettier/$case"
-      mkdir -p "$dir"
-      (cd "$dir" && CASE="$case" XDG_STATE_HOME="$dir.state" timeout 120 \
-        nvim --headless -u NONE -i NONE -c 'luafile ${./prettier.lua}') > "$dir.log" 2>&1 || true
-      if [ "$(cat "$dir/result" 2> /dev/null)" = ok ]; then
-        echo "ok: prettier $case"
-      else
-        echo "FAIL: prettier $case" >&2
-        cat "$dir/result" "$dir.log" >&2 || true
-        failed=1
-      fi
-    done
+    run_cases() {
+      local name="$1" file="$2" case dir
+      for case in $(sed -n 's/^function cases\.\([a-z0-9_]*\)().*/\1/p' "$file"); do
+        dir="$PWD/$name/$case"
+        mkdir -p "$dir"
+        (cd "$dir" && CASE="$case" XDG_STATE_HOME="$dir.state" timeout 300 \
+          nvim --headless -u NONE -i NONE -c "luafile $file") > "$dir.log" 2>&1 || true
+        if [ "$(cat "$dir/result" 2> /dev/null)" = ok ]; then
+          echo "ok: $name $case"
+        else
+          echo "FAIL: $name $case" >&2
+          cat "$dir/result" "$dir.log" >&2 || true
+          failed=1
+        fi
+      done
+    }
+    run_cases prettier ${./prettier.lua}
+    run_cases tools ${./tools.lua}
     [ "$failed" = 0 ]
     touch "$out"
   ''
