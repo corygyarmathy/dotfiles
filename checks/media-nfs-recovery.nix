@@ -38,6 +38,8 @@
 
   nodes = {
     server = {
+      imports = [ ../modules/nixos/nfsdcld.nix ];
+
       networking.hostName = "server";
       system.stateVersion = "24.11";
 
@@ -191,7 +193,12 @@
           client.succeed("systemctl start srv-media.automount")
 
       with subtest("network up, server down: the mount keeps failing slowly and the container keeps waiting"):
+          server.succeed("systemctl is-active nfsdcld.service")
           server.succeed("systemctl stop nfs-server.service")
+          # Left running, it floods the journal until the server is back.
+          server.wait_until_succeeds(
+              "systemctl show nfsdcld -p ActiveState --value | grep -qx inactive", timeout=30
+          )
           client.succeed(f"ip rule del to {server_ip} unreachable priority 100")
           client.succeed(f"ip -6 rule del to {server_ip6} unreachable priority 100")
           # A refused connection is retried by mount.nfs, so the attempt runs
@@ -207,6 +214,7 @@
 
       with subtest("the server coming back is all it takes to recover"):
           server.succeed("systemctl start nfs-server.service")
+          server.succeed("systemctl is-active nfsdcld.service")
           client.wait_until_succeeds(
               "podman exec probe test -e /data/downloads/from-server", timeout=180
           )
