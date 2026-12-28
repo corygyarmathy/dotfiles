@@ -6,24 +6,27 @@ return {
 	opts = {
 		formatters = {
 			["markdownlint-cli2"] = {
-				-- The dotfiles rules, for Markdown outside any project with rules of
-				-- its own. They reach this path through a symlink in the nvim config
-				-- to the repo-root .markdownlint-cli2.yaml, so nothing here names
-				-- where the repo is checked out.
+				-- The rules, and why this is not run in the repository: lua/markdownlint.lua.
 				command = "markdownlint-cli2",
-				args = {
-					"--config",
-					vim.fn.expand("$HOME/.config/nvim/.markdownlint-cli2.yaml"),
-					"--fix",
-					"$FILENAME",
-				},
-				stdin = false,
+				args = function(_, ctx)
+					return { "--config", require("markdownlint").config(ctx.filename), "--format" }
+				end,
+				cwd = function()
+					return require("markdownlint").cwd
+				end,
+				stdin = true,
 				-- The skill frontmatter-plus-prose format carries no h1 by spec.
 				condition = function(_, ctx)
 					return ctx.filename:sub(-8) ~= "SKILL.md"
 				end,
 			},
 			prettier = require("prettier_trust").formatter,
+			sqlfluff = {
+				append_args = require("sqlfluff").args,
+				condition = function(_, ctx)
+					return require("sqlfluff").safe(ctx.buf)
+				end,
+			},
 			-- The project's own formatter; lua/project_fmt.lua decides when it runs.
 			project_fmt = {
 				command = "project-fmt",
