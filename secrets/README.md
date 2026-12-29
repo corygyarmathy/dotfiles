@@ -6,13 +6,13 @@ Encrypted with [sops](https://github.com/getsops/sops) and age, decrypted by [so
 
 **A secret lives in the file for the host that needs it.** "Needs" means a `sops.secrets."<name>"` declaration in that host's evaluated configuration — not that the service happens to run there.
 
-| File             | Read by                | Holds                                                                                                                                                                  |
-| ---------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `shared.yaml`    | both servers           | Only what two machines must agree on. Every entry is justified in `cg.sops-nix.sharedSecrets` (`modules/nixos/sops-nix.nix`).                                          |
-| `homelab01.yaml` | homelab01              | Everything only homelab01 declares — the tunnel, Grafana, miniflux, wallabag, the garden, and the AFK agent's GitHub App key and OpenCode credentials.                 |
-| `homelab02.yaml` | homelab02              | Everything only homelab02 declares — qBittorrent, the VPN, grimmory's database.                                                                                        |
-| `xps15.yaml`     | xps15                  | The laptop's wifi PSKs. Nothing else on a machine that leaves the house.                                                                                               |
-| `operator.yaml`  | nobody — the user only | Secrets that belong to a person rather than a machine: the user's SSH keys, CI tokens no host declares, and web logins for services that keep their own user database. |
+| File             | Read by                | Holds                                                                                                                                                                                                       |
+| ---------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shared.yaml`    | both servers           | Only what two machines must agree on. Every entry is justified in `cg.sops-nix.sharedSecrets` (`modules/nixos/sops-nix.nix`).                                                                               |
+| `homelab01.yaml` | homelab01              | Everything only homelab01 declares — the tunnel, Grafana, miniflux, wallabag, the garden, the AFK agent's GitHub App key and OpenCode credentials, and the key and password of its own Backblaze B2 backup. |
+| `homelab02.yaml` | homelab02              | Everything only homelab02 declares — qBittorrent, the VPN, grimmory's database, and the key and password of its own Backblaze B2 backup.                                                                    |
+| `xps15.yaml`     | xps15                  | The laptop's wifi PSKs. Nothing else on a machine that leaves the house.                                                                                                                                    |
+| `operator.yaml`  | nobody — the user only | Secrets that belong to a person rather than a machine: the user's SSH keys, CI tokens no host declares, and web logins for services that keep their own user database.                                      |
 
 Two consequences worth stating, because both are easy to get wrong:
 

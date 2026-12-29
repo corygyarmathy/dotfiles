@@ -204,6 +204,19 @@ in
           repository = "rclone:onedrive:backups/homelab/${hostName}";
           schedule = "03:00";
         };
+        # Offsite: Backblaze B2, with a key that cannot delete (ADR 0017)
+        b2 = {
+          repository = "s3:https://s3.us-west-004.backblazeb2.com/hl02-restic-97409be20e/restic";
+          passwordSecret = "backups/b2/password";
+          s3 = {
+            region = "us-west-004";
+            keyIdSecret = "backups/b2/key-id";
+            secretKeySecret = "backups/b2/application-key";
+          };
+          # After the 04:00-05:00 upgrade and reboot window, so that a slow
+          # upload has nothing to run into.
+          schedule = "05:30";
+        };
       };
     };
     immich.enable = false;
