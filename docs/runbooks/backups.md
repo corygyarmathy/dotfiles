@@ -1,9 +1,10 @@
 # Backups
 
 Restic runs on both hosts: a cross-server repo (to the _other_ host, over
-sftp) and an offsite OneDrive repo via rclone. Schedules are 02:30
-(cross-server) and 03:00 (offsite); homelab02's MariaDB dump for Grimmory
-lands at 02:00 so the 02:30 snapshot captures a consistent dump. On
+sftp), an offsite OneDrive repo via rclone, and an offsite Backblaze B2 repo
+with [its own section below](#restoring-from-backblaze-b2). Schedules are 02:30
+(`cross-server`), 03:00 (`onedrive`) and 05:30 (`b2`, after the upgrade and
+reboot window); homelab02's MariaDB dump for Grimmory lands at 02:00 so the 02:30 snapshot captures a consistent dump. On
 homelab01 each restic job first dumps the whole PostgreSQL cluster to
 `/var/backup/postgresql` (`postgresqlBackup.service`); the live data directory
 is not backed up. If that dump fails or takes over 15 minutes,
@@ -23,8 +24,8 @@ Metrics per job/repo: `restic_backup_last_run_success` and
 `postgresql_dump_last_success_timestamp_seconds`, 0 if there is no good dump.
 
 Every Saturday `restic-restore-test-<job>.service` restores part of the newest
-snapshot in each of homelab01's repositories (11:00 cross-server, 13:00 offsite)
-and checks that it is usable. It restores into
+snapshot in each of homelab01's repositories (11:00 `cross-server`, 13:00
+`onedrive`, 15:00 `b2`) and checks that it is usable. It restores into
 `/var/lib/restic-restore-test-<job>`, which it empties afterwards, and cannot
 reach the live services. Each service's module says what is tested
 (`cg.service.backup.restoreTests`). homelab02 has no tests yet. The metrics are
@@ -34,14 +35,14 @@ reach the live services. Each service's module says what is tested
 ## ResticBackupFailed
 
 **Severity:** warning · **Fires when:** the last run of a named backup job
-failed. The notification names the job (`cross-server` / `onedrive`) and host.
+failed. The notification names the job (`cross-server` / `onedrive` / `b2`) and host.
 
 ### Do now
 
 - `ssh <host> systemctl status restic-backups-<job>.service`
 - `journalctl -u restic-backups-<job>.service -n 100` - the tail usually says it all:
   lock contention (two jobs overlapping), network/sftp failure to the peer,
-  rclone quota/auth failure for onedrive.
+  rclone quota/auth failure for onedrive, a refused key for b2.
 
 ### Dig deeper
 
@@ -57,7 +58,7 @@ failed. The notification names the job (`cross-server` / `onedrive`) and host.
   cause clears and confirm success.
 - Auth/quota: fix credentials in sops (`backups/*` keys), re-run.
 - If a repo is corrupted (`restic check` fails), restore-from-the-other-copy
-  thinking applies: cross-server and offsite are independent repos.
+  thinking applies: each job's repo is independent of the others.
 
 ## ResticBackupStale
 
@@ -135,7 +136,7 @@ repository until this passes.
 
 ### Dig deeper
 
-- Is the other repository's test passing? If so, that copy is good.
+- Is another repository's test passing? If so, that copy is good.
 - Find the last good snapshot: `restic-<job> snapshots`, then follow the restore
   section below for the service, and stop before it replaces anything.
 
@@ -148,8 +149,7 @@ repository until this passes.
 ## ResticRestoreTestStale
 
 **Severity:** warning · **Fires when:** a restore test has not run for 8 days,
-or has never run. A test that a deploy has just added fires this until its first
-run.
+or has never run in the 8 days since a deploy added it.
 
 ### Do now
 
@@ -165,7 +165,8 @@ live cluster: it would load into the databases you are not restoring too. Load
 it into a scratch cluster and copy the one database across. As root on
 homelab01, with `miniflux` as the example:
 
-1. Fetch the dump. `restic-onedrive` is the same command for the offsite repo.
+1. Fetch the dump. `restic-onedrive` and `restic-b2` are the same command for
+   the offsite repos.
 
     ```bash
     restic-cross-server snapshots
@@ -233,8 +234,8 @@ service uses. The rest of the service's directory is at its usual path.
 
 As root on homelab01, with autobrr as the example:
 
-1. Fetch the copy and check it. `restic-onedrive` is the same command for the
-   offsite repo.
+1. Fetch the copy and check it. `restic-onedrive` and `restic-b2` are the same
+   command for the offsite repos.
 
     ```bash
     name=autobrr
@@ -271,6 +272,92 @@ As root on homelab01, with autobrr as the example:
 
 3. Once the service shows its data again, `rm -r "$work"`.
 
+## Restoring from Backblaze B2
+
+Each server has its own bucket, its own key and its own restic password, all
+under `backups/b2` in `secrets/<host>.yaml`. The bucket is in that host's
+`cg.service.backup.repositories.b2`.
+
+The key can add and hide files but not delete them. When restic prunes, the
+files are hidden, and the bucket's lifecycle rule deletes them 90 days later.
+[ADR 0017](../adr/0017-the-b2-backup-cannot-be-destroyed-from-its-server.md)
+says why.
+
+The nightly job does not create the repository. If it fails because there is
+none, the files were probably hidden: go to
+[Files that were hidden](#files-that-were-hidden). Run `restic-b2 init` only for
+a new, empty bucket.
+
+### On the server
+
+`restic-b2` has the repository, password and key filled in. As root:
+
+```bash
+restic-b2 snapshots
+work=$(mktemp -d /var/tmp/b2-restore.XXXXXX)
+restic-b2 restore <snapshot> --target "$work" --include /srv/arr/sonarr
+```
+
+For a database, use `restic-b2` in the PostgreSQL or SQLite section above.
+
+### From any other machine
+
+This needs the bucket's name, a key that can read it, and the restic password,
+and nothing from the server. Any machine with the user's age key can read the
+last two, with `sops -d --extract '["backups"]["b2"]' secrets/<host>.yaml`.
+
+```bash
+nix shell nixpkgs#restic nixpkgs#rclone   # rclone is for the next section
+
+bucket=<bucket>
+read -r AWS_ACCESS_KEY_ID          # backups/b2/key-id
+read -rs AWS_SECRET_ACCESS_KEY     # backups/b2/application-key, not shown
+read -rs RESTIC_PASSWORD           # backups/b2/password, not shown
+export AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY RESTIC_PASSWORD
+export AWS_DEFAULT_REGION=us-west-004
+
+repo=s3:https://s3.us-west-004.backblazeb2.com/$bucket/restic
+restic -r "$repo" --no-lock snapshots
+restic -r "$repo" --no-lock restore <snapshot> --target ./restored
+```
+
+### Files that were hidden
+
+For a snapshot that has been pruned, or a repository that looks empty or
+damaged. rclone can show the bucket as it was at an earlier time, and restic
+can read it through rclone.
+
+**This works for 90 days after a file was hidden.** After that Backblaze has
+deleted it. Restore first and look for the cause afterwards.
+
+1. Set the variables from [the section above](#from-any-other-machine), on any
+   machine, then:
+
+    ```bash
+    export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_B2_TYPE=s3 \
+      RCLONE_CONFIG_B2_PROVIDER=Other \
+      RCLONE_CONFIG_B2_ENDPOINT=https://s3.us-west-004.backblazeb2.com \
+      RCLONE_CONFIG_B2_REGION=us-west-004 \
+      RCLONE_CONFIG_B2_ACCESS_KEY_ID=$AWS_ACCESS_KEY_ID \
+      RCLONE_CONFIG_B2_SECRET_ACCESS_KEY=$AWS_SECRET_ACCESS_KEY \
+      RCLONE_CONFIG_B2_NO_CHECK_BUCKET=true
+    ```
+
+2. Choose a time before the damage, and not while a backup was running. It is
+   in UTC. Try earlier times until the snapshot is listed.
+
+    ```bash
+    export RCLONE_S3_VERSION_AT=$(date -u -d '<YYYY-MM-DD HH:MM>' +%Y-%m-%dT%H:%M:%SZ)
+    restic -r "rclone:b2:$bucket/restic" --no-lock --no-cache snapshots
+    ```
+
+3. Restore to a local disk. The bucket is only read, so this can be repeated.
+
+    ```bash
+    restic -r "rclone:b2:$bucket/restic" --no-lock --no-cache \
+      restore <snapshot> --target ./restored
+    ```
+
 ## Snapshots that outlive the retention policy
 
 restic applies the retention policy separately to each distinct set of backed
@@ -283,4 +370,5 @@ restic-cross-server forget --dry-run <snapshot>...
 ```
 
 Once the new group holds enough history, repeat the second command with
-`--prune` in place of `--dry-run`, and do the same for `restic-onedrive`.
+`--prune` in place of `--dry-run`, and do the same for `restic-onedrive` and
+`restic-b2`.

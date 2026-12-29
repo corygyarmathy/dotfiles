@@ -248,6 +248,23 @@ in
           # After the cross-server test, not alongside it.
           restoreTestSchedule = "Sat 13:00";
         };
+        # Offsite: Backblaze B2, with a key that cannot delete (ADR 0017)
+        b2 = {
+          repository = "s3:https://s3.us-west-004.backblazeb2.com/hl01-restic-6f7642238d/restic";
+          passwordSecret = "backups/b2/password";
+          # An emptied bucket must fail the job, not get a new repository.
+          initialize = false;
+          s3 = {
+            region = "us-west-004";
+            keyIdSecret = "backups/b2/key-id";
+            secretKeySecret = "backups/b2/application-key";
+          };
+          # After the 04:00-05:00 upgrade and reboot window, so that a slow
+          # upload has nothing to run into.
+          schedule = "05:30";
+          # After the offsite test, which may take two hours.
+          restoreTestSchedule = "Sat 15:00";
+        };
       };
     };
 

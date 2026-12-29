@@ -54,6 +54,9 @@ let
     filterAttrs (_: host: host.kind == "server") config.cg.fleet.hosts
   );
 
+  s3Repos = filterAttrs (_: repo: repo.s3 != null) cfg.repositories;
+  s3EnvironmentName = name: "backup-${name}-env";
+
   hasPostgresql = config.services.postgresql.enable;
   postgresqlDumps = config.services.postgresqlBackup.location;
 
@@ -128,8 +131,50 @@ let
           - rclone:remote:path (cloud via rclone)
           - /local/path (local directory)
           - rest:http://host:port/ (restic REST server)
+          - s3:https://host/bucket/path (S3, with `s3` below)
         '';
         example = "sftp:coryg@10.20.2.130:/srv/backups/homelab01";
+      };
+
+      passwordSecret = mkOption {
+        type = types.str;
+        default = "backups/restic/password";
+        description = "Name of the sops secret holding this repo's restic password.";
+      };
+
+      initialize = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Create the repository when there is none. Turn off where a missing
+          repository means that something removed it: the job then fails,
+          instead of starting an empty one and reporting success. Create it
+          once by hand, with `restic-<name> init`.
+        '';
+      };
+
+      s3 = mkOption {
+        default = null;
+        description = "Credentials for an `s3:` repository. Null for any other backend.";
+        type = types.nullOr (
+          types.submodule {
+            options = {
+              region = mkOption {
+                type = types.str;
+                description = "Region the requests are signed for.";
+                example = "us-west-004";
+              };
+              keyIdSecret = mkOption {
+                type = types.str;
+                description = "Name of the sops secret holding the access key ID.";
+              };
+              secretKeySecret = mkOption {
+                type = types.str;
+                description = "Name of the sops secret holding the secret access key.";
+              };
+            };
+          }
+        );
       };
 
       schedule = mkOption {
@@ -360,20 +405,39 @@ in
       }
     ];
 
-    # Restic encryption password (shared across all repos)
-    sops.secrets."backups/restic/password" = { };
+    sops.secrets = lib.mkMerge [
+      (lib.genAttrs (mapAttrsToList (_: repo: repo.passwordSecret) cfg.repositories) (_: { }))
+      (lib.genAttrs (lib.concatMap (repo: [
+        repo.s3.keyIdSecret
+        repo.s3.secretKeySecret
+      ]) (lib.attrValues s3Repos)) (_: { }))
+      {
+        # Rclone config - only provisioned if any repo uses rclone
+        "backups/rclone-config" = mkIf hasRcloneRepo {
+          path = "/root/.config/rclone/rclone.conf";
+          mode = "0600";
+        };
 
-    # Rclone config - only provisioned if any repo uses rclone
-    sops.secrets."backups/rclone-config" = mkIf hasRcloneRepo {
-      path = "/root/.config/rclone/rclone.conf";
-      mode = "0600";
-    };
+        # SSH key for SFTP-based backups (restic runs as root)
+        "backups/ssh/private-key" = mkIf hasSftpRepo {
+          path = "/root/.ssh/id_backup";
+          mode = "0600";
+        };
+      }
+    ];
 
-    # SSH key for SFTP-based backups (restic runs as root)
-    sops.secrets."backups/ssh/private-key" = mkIf hasSftpRepo {
-      path = "/root/.ssh/id_backup";
-      mode = "0600";
-    };
+    # Read by systemd for the units and by bash for the `restic-<name>` command,
+    # hence the quotes.
+    sops.templates = lib.mapAttrs' (
+      name: repo:
+      lib.nameValuePair (s3EnvironmentName name) {
+        content = ''
+          AWS_ACCESS_KEY_ID='${config.sops.placeholder.${repo.s3.keyIdSecret}}'
+          AWS_SECRET_ACCESS_KEY='${config.sops.placeholder.${repo.s3.secretKeySecret}}'
+          AWS_DEFAULT_REGION='${repo.s3.region}'
+        '';
+      }
+    ) s3Repos;
 
     # Configure root's SSH to use the backup key and accept host keys for the
     # fleet's own machines. Named one at a time rather than as a subnet glob:
@@ -387,9 +451,10 @@ in
 
     # Generate a restic backup job for each configured repository
     services.restic.backups = mapAttrs (name: repo: {
-      initialize = true;
+      inherit (repo) initialize;
       repository = repo.repository;
-      passwordFile = config.sops.secrets."backups/restic/password".path;
+      passwordFile = config.sops.secrets.${repo.passwordSecret}.path;
+      environmentFile = mkIf (repo.s3 != null) config.sops.templates.${s3EnvironmentName name}.path;
 
       # What to back up
       paths =
