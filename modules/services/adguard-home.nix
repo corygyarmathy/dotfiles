@@ -61,7 +61,6 @@ let
     "adguard"
     "rss"
     "read"
-    "kavita"
     "home"
     "presence"
   ];

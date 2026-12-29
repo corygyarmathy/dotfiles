@@ -524,17 +524,13 @@ in
     # -------------------------------------------------------------------------
     # Reading Stack (Ebooks, Comics, Manga)
     # -------------------------------------------------------------------------
-    # Reading and acquisition now live on homelab02, where the media pool is
-    # local: Grimmory serves all four library types. Kavita stays here, still
-    # the better comic and manga reader, and still reading the same directories
-    # over NFS.
-    kavita.enable = true;
+    # Reading lives on homelab02, where the media pool is local: Grimmory serves
+    # all four library types and replaced Kavita and Audiobookshelf.
+    kavita.enable = false;
+    audiobookshelf.enable = false;
     # LazyLibrarian and Mylar3 were removed. Their state is still on disk at
     # /srv/arr/lazylibrarian and /srv/arr/mylar3 and in the backups; nothing
     # here deletes it. Remove those directories by hand once you are sure.
-
-    # Not used; Grimmory serves the audiobooks.
-    audiobookshelf.enable = false;
 
     # -------------------------------------------------------------------------
     # Download Services (NOW ON HOMELAB02)
@@ -582,7 +578,6 @@ in
     miniflux.localOnly = false; # rss.
     wallabag.localOnly = false; # read.
     digital-garden.localOnly = false; # garden; static and public by design.
-    kavita.localOnly = false; # readers need it away from the LAN
     ntfy.localOnly = false; # push to phones on mobile data is the whole point
     home-assistant.localOnly = false; # the mobile app, and presence, away from home
 

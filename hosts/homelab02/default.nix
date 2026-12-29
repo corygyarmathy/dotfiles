@@ -357,10 +357,9 @@ in
     # -------------------------------------------------------------------------
     # Reading Stack
     # -------------------------------------------------------------------------
-    # Grimmory lives here rather than with the other reading services on
-    # homelab01, because it needs the library on local disk: over NFS it loses
-    # UI file operations and its BookDrop watcher stops firing. Caddy on
-    # homelab01 proxies across to it.
+    # Grimmory lives here rather than on homelab01, because it needs the library
+    # on local disk: over NFS it loses UI file operations and its BookDrop
+    # watcher stops firing. Caddy on homelab01 proxies across to it.
     grimmory = {
       enable = true;
       diskType = "LOCAL"; # /srv/media is the local ZFS pool on this host
@@ -370,10 +369,10 @@ in
     # Not used: books go into BookDrop by hand. To enable it, add a DNS rewrite
     # in adguard-home.nix, because the wildcard there points at homelab01.
     #
-    # It belongs here rather than on homelab01 with the other reading services
-    # because BookDrop watches with inotify, which does not fire for writes
-    # arriving over NFS from another machine. It shares Gluetun's network
-    # namespace, so its UI is published by the gluetun container, not this one.
+    # It belongs here rather than on homelab01 because BookDrop watches with
+    # inotify, which does not fire for writes arriving over NFS from another
+    # machine. It shares Gluetun's network namespace, so its UI is published by
+    # the gluetun container, not this one.
     #
     # This replaced LazyLibrarian, which is gone. Shelfmark covers the search
     # half; author monitoring was the other half and was given up knowingly,
