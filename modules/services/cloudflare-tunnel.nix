@@ -2,7 +2,8 @@
 #
 # Provides:
 # - Secure tunnel to Cloudflare edge without opening firewall ports
-# - Automatic DNS management via tunnel routing
+# - A public DNS record for each hostname. Records are added, never removed: see
+#   "Turning off a public app" in docs/runbooks/tunnel-and-probes.md
 # - Protection against DDoS and direct IP exposure
 #
 # WHAT IT EXPOSES:
