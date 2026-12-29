@@ -198,7 +198,7 @@
                   f"systemd-run --unit=writer-{name} --uid=arr --setenv=PATH=/run/current-system/sw/bin "
                   "-- /run/current-system/sw/bin/bash /tmp/writer"
               )
-              rows = f"sqlite3 {database} \"SELECT count(*) FROM big WHERE b = 'new'\""
+              rows = f"sqlite3 -cmd '.timeout 30000' {database} \"SELECT count(*) FROM big WHERE b = 'new'\""
               machine.wait_until_succeeds(f"test $({rows}) -gt 5", timeout=30)
               machine.succeed(f"systemctl start backup-sqlite-{name}.service", timeout=60)
               seen = int(machine.succeed(rows))
