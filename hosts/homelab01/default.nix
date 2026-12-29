@@ -517,26 +517,20 @@ in
     recyclarr.enable = true;
     huntarr.enable = false;
     cleanuparr.enable = true;
-    wizarr.enable = true;
+    wizarr.enable = false;
     autobrr.enable = true;
     maintainerr.enable = true;
 
     # -------------------------------------------------------------------------
     # Reading Stack (Ebooks, Comics, Manga)
     # -------------------------------------------------------------------------
-    # Reading and acquisition now live on homelab02, where the media pool is
-    # local: Grimmory serves all four library types, Shelfmark acquires books,
-    # Suwayomi pulls manga. Kavita stays here, still the better comic and manga
-    # reader, and still reading the same directories over NFS.
-    kavita.enable = true;
-    # LazyLibrarian and Mylar3 were removed, replaced by Shelfmark and Suwayomi
-    # respectively -- though Suwayomi does manga, not Western comics, so comics
-    # are a manual search now. Their state is still on disk at
+    # Reading lives on homelab02, where the media pool is local: Grimmory serves
+    # all four library types and replaced Kavita and Audiobookshelf.
+    kavita.enable = false;
+    audiobookshelf.enable = false;
+    # LazyLibrarian and Mylar3 were removed. Their state is still on disk at
     # /srv/arr/lazylibrarian and /srv/arr/mylar3 and in the backups; nothing
     # here deletes it. Remove those directories by hand once you are sure.
-
-    # Audiobooks
-    audiobookshelf.enable = true;
 
     # -------------------------------------------------------------------------
     # Download Services (NOW ON HOMELAB02)
@@ -581,12 +575,9 @@ in
   cg.publish = {
     jellyfin.localOnly = false;
     seerr.localOnly = false; # requests.
-    wizarr.localOnly = false; # invite; the link is handed to new users.
     miniflux.localOnly = false; # rss.
     wallabag.localOnly = false; # read.
     digital-garden.localOnly = false; # garden; static and public by design.
-    kavita.localOnly = false; # readers need it away from the LAN
-    audiobookshelf.localOnly = false; # mobile apps stream from outside
     ntfy.localOnly = false; # push to phones on mobile data is the whole point
     home-assistant.localOnly = false; # the mobile app, and presence, away from home
 

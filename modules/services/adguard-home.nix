@@ -49,7 +49,6 @@ let
   gatewaySubdomains = [
     "jellyfin"
     "requests"
-    "invite"
     "sonarr"
     "radarr"
     "autobrr"
@@ -62,8 +61,6 @@ let
     "adguard"
     "rss"
     "read"
-    "kavita"
-    "audiobookshelf"
     "home"
     "presence"
   ];
@@ -84,8 +81,6 @@ let
   storageSubdomains = [
     "downloads"
     "adguard2"
-    "shelfmark"
-    "suwayomi"
   ];
 
   mkRewrite = answer: sub: {
