@@ -5,6 +5,9 @@
 # never the live data directory. Also that the exported time of the last good
 # dump moves only when there is a new one (#582).
 #
+# And how every job counts its snapshots, on a host of any kind: that a count is
+# exported only when it was read, and falls when snapshots vanish.
+#
 # Everything is read back out of the repository rather than from the dump
 # directory, and the restore is the one docs/runbooks/backups.md documents.
 {
@@ -19,6 +22,8 @@
         ../modules/nixos/ssh-hardening.nix
         (import ./stub-secrets.nix {
           secrets."backups/restic/password" = "not-a-real-password";
+          # So that the test can replace it.
+          private = [ "backups/restic/password" ];
         })
       ];
 
@@ -41,6 +46,7 @@
         repositories = {
           first.repository = "/srv/restic/first";
           second.repository = "/srv/restic/second";
+          counted.repository = "/srv/restic/counted";
         };
       };
 
@@ -62,6 +68,8 @@
       dumps = nodes.machine.services.postgresqlBackup.location;
     in
     ''
+      import json
+
       DUMPS = "${dumps}"
       DATA_DIR = "${dataDir}"
 
@@ -139,6 +147,84 @@
               for name in ["success", "timestamp_seconds"]:
                   series = f'restic_backup_last_run_{name}{{restic_job="{job}",host="backup"}} '
                   assert series in metrics, metrics
+
+      COUNTED = "/srv/restic/counted"
+      COUNTED_JOB = "restic-backups-counted.service"
+
+
+      def exported_count():
+          """The count as node_exporter reads it, or None when there is none."""
+          path = "/var/lib/prometheus-node-exporter/restic_backup_counted.prom"
+          metrics = machine.succeed(f"runuser -u nobody -- cat {path}")
+          series = 'restic_backup_snapshots{restic_job="counted",host="backup"} '
+          values = [m.removeprefix(series) for m in metrics.splitlines() if m.startswith(series)]
+          assert len(values) <= 1, metrics
+          return int(values[0]) if values else None
+
+
+      def older_snapshots():
+          for days in range(1, 7):
+              machine.succeed(
+                  f"echo {days} > /srv/other/only-then",
+                  f"restic-counted backup --time \"$(date -d '{days} days ago' '+%F %T')\" /srv/other",
+              )
+
+
+      with subtest("each job exports how many snapshots the host has"):
+          machine.succeed(f"systemctl start {COUNTED_JOB}")
+          assert exported_count() == 1
+          older_snapshots()
+          machine.succeed("restic-counted backup --host another /srv/other")
+          machine.succeed(f"systemctl start {COUNTED_JOB}")
+          # Six older ones and two of today: a new repository keeps its first.
+          assert exported_count() == 8, exported_count()
+
+      with subtest("snapshots that vanish lower the count, and nothing else notices"):
+          snapshots = json.loads(machine.succeed("restic-counted snapshots --json --host backup"))
+          newest = max(snapshots, key=lambda s: s["time"])["id"]
+          machine.succeed(f"find {COUNTED}/snapshots -type f ! -name {newest} -delete")
+          machine.succeed(f"systemctl start {COUNTED_JOB}")
+          assert exported_count() == 2, exported_count()
+
+      with subtest("a count that cannot be read is left out, and the job still succeeds"):
+          dropin = f"/run/systemd/system/{COUNTED_JOB}.d"
+          password = "/run/stub-secrets/backups/restic/password"
+          # Each happens between the job's last command and the count. Reading a
+          # FIFO that nobody writes to hangs, as a server that stops answering
+          # would.
+          for file, damage, seconds in [(f"{COUNTED}/config", "rm", 0), (password, f"rm {password} && mkfifo", 60)]:
+              machine.succeed(
+                  f"cp -p {file} /root/undamaged",
+                  f"mkdir -p {dropin}",
+                  f"printf '[Service]\\nExecStartPost=/bin/sh -c \"PATH=/run/current-system/sw/bin; {damage} {file}\"\\n' > {dropin}/damage.conf",
+                  "systemctl daemon-reload",
+              )
+              before = int(machine.succeed("date +%s"))
+              machine.succeed(f"systemctl start {COUNTED_JOB}")
+              assert int(machine.succeed("date +%s")) - before >= seconds
+              machine.succeed("grep -E '^restic_backup_last_run_success.* 1$' /var/lib/prometheus-node-exporter/restic_backup_counted.prom")
+              assert exported_count() is None
+              machine.succeed(
+                  f"rm -f {file}",
+                  f"cp -p /root/undamaged {file}",
+                  f"rm -r {dropin}",
+                  "systemctl daemon-reload",
+              )
+          machine.succeed(f"systemctl start {COUNTED_JOB}")
+          assert exported_count() == 2, exported_count()
+
+      with subtest("missing index or pack files fail the job, which then has no count"):
+          older_snapshots()
+          machine.succeed(f"cp -a {COUNTED} /root/counted")
+          for missing in ["index", "data"]:
+              machine.succeed(f"find {COUNTED}/{missing} -type f -delete")
+              # What the job runs last, on its own: the job may stop earlier.
+              machine.fail("restic-counted check --with-cache")
+              machine.fail(f"systemctl start {COUNTED_JOB}")
+              assert exported_count() is None
+              machine.succeed(f"rm -r {COUNTED}", f"cp -a /root/counted {COUNTED}")
+          machine.succeed(f"systemctl start {COUNTED_JOB}")
+          assert exported_count() == 8, exported_count()
 
       with subtest("the live data directory is not in the snapshot"):
           machine.succeed(f"test -e {DATA_DIR}/PG_VERSION")

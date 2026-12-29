@@ -238,6 +238,31 @@ let
       # TYPE restic_backup_last_run_success gauge
       restic_backup_last_run_success{restic_job="${name}",host="${config.networking.hostName}"} $SUCCESS
       EOF
+
+        # The file above has already replaced last night's count, so without a
+        # new one there is none. Only after a success: a job that stopped before
+        # `forget` holds more than the retention policy keeps, and the next good
+        # one would look like a loss.
+        #
+        # A failure here must not fail the job, and nor must a hang: systemd
+        # allows this script 90 seconds.
+        [ "$SUCCESS" = 1 ] || exit 0
+        if snapshots="$(
+          set -o pipefail
+          ${pkgs.coreutils}/bin/timeout --kill-after=10 60 \
+            ${lib.getExe config.services.restic.backups.${name}.package} snapshots --no-lock --json \
+            --host ${config.networking.hostName} |
+            ${lib.getExe pkgs.jq} -e 'length | select(. > 0)'
+        )"; then
+          cat >> "$METRICS_FILE" <<EOF
+      # HELP restic_backup_snapshots Number of this host's snapshots in the repository after the last successful backup
+      # TYPE restic_backup_snapshots gauge
+      restic_backup_snapshots{restic_job="${name}",host="${config.networking.hostName}"} $snapshots
+      EOF
+        else
+          echo "could not count the snapshots; the backup itself succeeded" >&2
+        fi
+        exit 0
     '';
 
   postgresqlMetricsFile = "/var/lib/prometheus-node-exporter/postgresql_dump.prom";

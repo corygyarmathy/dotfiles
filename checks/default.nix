@@ -59,14 +59,16 @@ in
   # directory, so the test file needs the absolute path baked in either way.
   alert-rules-unit =
     let
-      testYml = pkgs.writeText "alert-rules.test.yml" (
-        builtins.replaceStrings [ "@RULES@" ] [ "${../modules/services/monitoring/alert-rules.yml}" ] (
-          builtins.readFile ./alert-rules.test.yml
-        )
-      );
+      testYml =
+        file:
+        pkgs.writeText (baseNameOf file) (
+          builtins.replaceStrings [ "@RULES@" ] [ "${../modules/services/monitoring/alert-rules.yml}" ] (
+            builtins.readFile file
+          )
+        );
     in
     pkgs.runCommand "check-alert-rules-unit" { nativeBuildInputs = [ pkgs.prometheus.cli ]; } ''
-      promtool test rules ${testYml}
+      promtool test rules ${testYml ./alert-rules.test.yml} ${testYml ./alert-rules-weeks.test.yml}
       touch $out
     '';
 

@@ -20,7 +20,9 @@ file is not backed up. If the copy fails or takes over 10 minutes,
 as `<name>.prev.db` and no `<name>.db`.
 
 Metrics per job/repo: `restic_backup_last_run_success` and
-`..._last_run_timestamp_seconds`. The PostgreSQL dump has its own:
+`..._last_run_timestamp_seconds`, and after a successful run
+`restic_backup_snapshots`, the number of this host's snapshots in the
+repository. The PostgreSQL dump has its own:
 `postgresql_dump_last_success_timestamp_seconds`, 0 if there is no good dump.
 
 Every Saturday `restic-restore-test-<job>.service` restores part of the newest
@@ -78,6 +80,62 @@ stale only if nothing was recorded; a nightly timer missing once still logs).
 
 - Restart the timer/service; investigate hangs with `restic stats`-style
   checks only after killing the stuck unit.
+
+## ResticSnapshotsLost
+
+**Severity:** warning · **Fires when:** a repository had, at some time in the
+last 14 days, at least six fewer of this host's snapshots than in the week before
+that. The retention policy alone never takes away more than two in a week.
+
+It also fires, once, for a removal on purpose: old path sets
+[pruned by hand](#snapshots-that-outlive-the-retention-policy), or a shorter
+retention policy.
+
+If nobody removed them on purpose, do not prune, and do not run the job again
+until this is understood: each run prunes data that no snapshot uses.
+
+### Do now
+
+- Hold the nightly job, as root on the host:
+  `systemctl stop restic-backups-<job>.timer`. The host's other repositories
+  still get their backups. A deploy or reboot can start the timer again.
+- `restic-<job> --no-lock snapshots` - which are left, and from when.
+- For `b2`, go to [Files that were hidden](#files-that-were-hidden) now. It
+  brings back missing snapshots, but only for 90 days after they went.
+
+### Dig deeper
+
+- The same command for the host's other repositories: do they still have the
+  missing dates?
+- `journalctl -u restic-backups-<job>.service --since -8d` - `forget` lists what
+  each run removed. Snapshots missing there were removed by something else.
+- Root's shell history on the host, and recent changes to
+  `cg.service.backup.retention` or the host name.
+- `restic_backup_snapshots` in Prometheus shows the night it fell.
+
+### Fix
+
+- Restore what is needed from the missing dates first, then fix the cause.
+- `systemctl start restic-backups-<job>.timer`. ResticBackupStale fires if this
+  is forgotten for a day.
+- Nothing you do clears the alert. It resolves by itself two to three weeks
+  after the drop, whether or not anyone acted, so do not read that as fixed.
+  Once it is explained, silence it for 21 days in Alertmanager, for that
+  `restic_job` and `host` only. Another loss in that time is not announced.
+
+### What notices what
+
+| Missing from the repository      | Noticed by                                                |
+| -------------------------------- | --------------------------------------------------------- |
+| Six or more snapshots            | This alert, after the next successful run                 |
+| Fewer than six                   | Nothing                                                   |
+| Index or pack files still in use | The nightly `restic check`, so ResticBackupFailed         |
+| The whole repository             | ResticBackupFailed for `b2`, which is never created again |
+
+The host counts its own snapshots. That catches mistakes and faults, not someone
+who controls the host and can report any number. Listing the snapshots
+[from another machine](#from-any-other-machine) is the stronger check. A night
+whose count could not be read has none, and the job's log says so.
 
 ## PostgresqlDumpStale
 
@@ -371,4 +429,5 @@ restic-cross-server forget --dry-run <snapshot>...
 
 Once the new group holds enough history, repeat the second command with
 `--prune` in place of `--dry-run`, and do the same for `restic-onedrive` and
-`restic-b2`.
+`restic-b2`. Removing six or more raises
+[ResticSnapshotsLost](#resticsnapshotslost) after the next backup.
