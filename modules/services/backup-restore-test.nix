@@ -219,6 +219,28 @@ let
     '') cfg.postgresqlTables
   );
 
+  sqliteTest = name: tables: {
+    paths = [ "/var/backup/${name}/${name}.db" ];
+    script = ''
+      query() {
+        ${lib.getExe pkgs.sqlite} ./var/backup/${name}/${name}.db "$1"
+      }
+
+      result="$(query 'PRAGMA integrity_check')" || true
+      if [ "$result" != ok ]; then
+        echo "integrity_check: $result" >&2
+        exit 1
+      fi
+
+      for table in ${lib.escapeShellArgs tables}; do
+        if [ "$(query "SELECT EXISTS (SELECT 1 FROM \"$table\")")" != 1 ]; then
+          echo "$table has no rows" >&2
+          exit 1
+        fi
+      done
+    '';
+  };
+
   covers = root: path: path == root || lib.hasPrefix "${lib.removeSuffix "/" root}/" path;
   uncoveredPaths = lib.concatMap (
     job:
@@ -273,16 +295,33 @@ in
         miniflux = "feeds";
       };
     };
+
+    sqliteTables = mkOption {
+      type = types.attrsOf (types.nonEmptyListOf types.str);
+      default = { };
+      description = ''
+        For each of `sqliteDatabases` that has a restore test, the tables that
+        have rows whenever the service is in use. The test of that name checks
+        the copy's integrity and these. Set by the module that runs the
+        service.
+      '';
+      example = {
+        autobrr = [ "filter" ];
+      };
+    };
   };
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
       {
-        cg.service.backup.restoreTests = lib.mkIf (hasPostgresql && cfg.postgresqlTables != { }) {
-          postgresql = {
-            paths = [ postgresqlDumps ];
-            script = postgresqlTest;
-          };
-        };
+        cg.service.backup.restoreTests = lib.mkMerge [
+          (lib.mkIf (hasPostgresql && cfg.postgresqlTables != { }) {
+            postgresql = {
+              paths = [ postgresqlDumps ];
+              script = postgresqlTest;
+            };
+          })
+          (lib.mapAttrs sqliteTest cfg.sqliteTables)
+        ];
 
         assertions = [
           {

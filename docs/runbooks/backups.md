@@ -11,11 +11,12 @@ is not backed up. If that dump fails or takes over 15 minutes,
 previous dump. If PostgreSQL cannot start, the dump is skipped, the alert names
 `postgresql.service` instead, and the previous dump is carried in the same way.
 
-autobrr's SQLite database works the same way: each job first copies it to
-`/var/backup/autobrr/autobrr.db` (`backup-sqlite-autobrr.service`), and the live
+SQLite databases work the same way, for each service that
+[has one listed below](#restoring-a-sqlite-database): each job first copies it to
+`/var/backup/<name>/<name>.db` (`backup-sqlite-<name>.service`), and the live
 file is not backed up. If the copy fails or takes over 10 minutes,
 `SystemdUnitFailed` names that unit, and the snapshot carries the last good copy
-as `autobrr.prev.db` and no `autobrr.db`.
+as `<name>.prev.db` and no `<name>.db`.
 
 Metrics per job/repo: `restic_backup_last_run_success` and
 `..._last_run_timestamp_seconds`. The PostgreSQL dump has its own:
@@ -124,7 +125,7 @@ repository until this passes.
 
 | The log says                             | Meaning                                                                                                                                         |
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `has no data in the snapshot`            | The path is missing, empty, or a symlink. For autobrr, first check `backup-sqlite-autobrr.service`: a failed copy leaves only `autobrr.prev.db` |
+| `has no data in the snapshot`            | The path is missing, or empty, or a symlink. For SQLite, first check `backup-sqlite-<name>.service`: a failed copy leaves only `<name>.prev.db` |
 | `integrity_check:` something but `ok`    | The database is damaged. Run the same check on the live one                                                                                     |
 | `did not load cleanly`, `unexpected end` | The PostgreSQL dump is incomplete                                                                                                               |
 | `has no rows`                            | It restored, but the table is empty. Expected only if the service holds nothing                                                                 |
@@ -213,45 +214,62 @@ homelab01, with `miniflux` as the example:
     cd / && rm -r "$work"
     ```
 
-## Restoring autobrr
+## Restoring a SQLite database
 
-Its filters, indexers and settings are all in one SQLite database. In a snapshot
-that is `/var/backup/autobrr/autobrr.db`, not the path autobrr uses. As root on
-homelab01:
+In a snapshot these are at `/var/backup/<name>/<name>.db`, not the path the
+service uses. The rest of the service's directory is at its usual path.
+
+| Name          | Unit                         | Live database                             |
+| ------------- | ---------------------------- | ----------------------------------------- |
+| `autobrr`     | `autobrr.service`            | `/var/lib/private/autobrr/autobrr.db`     |
+| `bazarr`      | `podman-bazarr.service`      | `/srv/arr/bazarr/db/bazarr.db`            |
+| `cleanuparr`  | `podman-cleanuparr.service`  | `/srv/arr/cleanuparr/cleanuparr.db`       |
+| `jellyfin`    | `jellyfin.service`           | `/var/lib/jellyfin/data/jellyfin.db`      |
+| `maintainerr` | `podman-maintainerr.service` | `/srv/arr/maintainerr/maintainerr.sqlite` |
+| `prowlarr`    | `podman-prowlarr.service`    | `/srv/arr/prowlarr/prowlarr.db`           |
+| `radarr`      | `podman-radarr.service`      | `/srv/arr/radarr/radarr.db`               |
+| `seerr`       | `podman-seerr.service`       | `/srv/arr/seerr/db/db.sqlite3`            |
+| `sonarr`      | `podman-sonarr.service`      | `/srv/arr/sonarr/sonarr.db`               |
+
+As root on homelab01, with autobrr as the example:
 
 1. Fetch the copy and check it. `restic-onedrive` is the same command for the
    offsite repo.
 
     ```bash
+    name=autobrr
+    unit=autobrr.service
+    live=/var/lib/private/autobrr/autobrr.db
+
     restic-cross-server snapshots
-    work=$(mktemp -d /var/tmp/autobrr-restore.XXXXXX)
-    restic-cross-server restore <snapshot> --target "$work" --include /var/backup/autobrr
-    ls -l "$work/var/backup/autobrr"
-    sqlite3 "$work/var/backup/autobrr/autobrr.db" 'PRAGMA integrity_check'
+    work=$(mktemp -d /var/tmp/sqlite-restore.XXXXXX)
+    restic-cross-server restore <snapshot> --target "$work" --include "/var/backup/$name"
+    ls -l "$work/var/backup/$name"
+    sqlite3 "$work/var/backup/$name/$name.db" 'PRAGMA integrity_check'
     ```
 
-    If there is only an `autobrr.prev.db`, that night's copy failed and this is
-    the last good one: its date says how old, and it goes in place of
-    `autobrr.db` below. Snapshots from before these copies hold
-    `/var/lib/private/autobrr/autobrr.db` instead, copied while in use, so do
-    not skip the check. The oldest hold only the `/var/lib/autobrr` symlink, and
-    no data.
+    If there is only a `$name.prev.db`, that night's copy failed and this is the
+    last good one: its date says how old, and it goes in place of `$name.db`
+    below. Snapshots from before these copies hold the live path instead, copied
+    while in use, so do not skip the check. autobrr's oldest hold only the
+    `/var/lib/autobrr` symlink, and no data.
 
 2. Replace the live database. This discards what is in it now, so the old one is
    moved aside, along with its `-wal` file: SQLite would apply that to the
    restored database.
 
     ```bash
-    systemctl stop autobrr.service
-    state=/var/lib/private/autobrr
+    systemctl stop "$unit"
     mkdir "$work/replaced"
-    find "$state" -maxdepth 1 -name 'autobrr.db*' ! -name '*.backup' -exec mv -t "$work/replaced" {} +
-    cp "$work/var/backup/autobrr/autobrr.db" "$state/autobrr.db"
-    chown --reference="$state" "$state/autobrr.db"
-    systemctl start autobrr.service
+    for file in "$live" "$live-wal" "$live-shm" "$live-journal"; do
+      if [ -e "$file" ]; then mv -t "$work/replaced" "$file"; fi
+    done
+    cp "$work/var/backup/$name/$name.db" "$live"
+    chown --reference="$(dirname "$live")" "$live"
+    systemctl start "$unit"
     ```
 
-3. Once the filters and indexers are back in the web UI, `rm -r "$work"`.
+3. Once the service shows its data again, `rm -r "$work"`.
 
 ## Snapshots that outlive the retention policy
 

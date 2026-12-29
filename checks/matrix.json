@@ -10,6 +10,7 @@
   "automerge-nudge",
   "backup-postgresql",
   "backup-restore-test",
+  "backup-service-databases",
   "backup-sqlite",
   "bless-boot-guard",
   "ci-already-tested",

@@ -25,9 +25,12 @@ let
   stack = config.cg.service.media-stack;
 in
 {
-  # Contributes to config.cg.publish, so it declares it - see
-  # modules/nixos/publish.nix.
-  imports = [ ../../nixos/publish.nix ];
+  # Contributes to config.cg.publish and config.cg.service.backup, so it
+  # declares them - see modules/nixos/publish.nix.
+  imports = [
+    ../../nixos/publish.nix
+    ../backup-restore-test.nix
+  ];
 
   options.cg.service.seerr = {
     enable = lib.mkEnableOption "Seerr request management";
@@ -51,6 +54,11 @@ in
         "/api/v1/auth/local"
         "/api/v1/auth/jellyfin"
       ];
+    };
+
+    cg.service.backup = {
+      sqliteDatabases.seerr = "${stack.configPath}/seerr/db/db.sqlite3";
+      sqliteTables.seerr = [ "user" ];
     };
 
     # Require media-stack infrastructure

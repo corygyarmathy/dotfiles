@@ -23,9 +23,12 @@ let
   stack = config.cg.service.media-stack;
 in
 {
-  # Contributes to config.cg.publish, so it declares it - see
-  # modules/nixos/publish.nix.
-  imports = [ ../../nixos/publish.nix ];
+  # Contributes to config.cg.publish and config.cg.service.backup, so it
+  # declares them - see modules/nixos/publish.nix.
+  imports = [
+    ../../nixos/publish.nix
+    ../backup-restore-test.nix
+  ];
 
   options.cg.service.bazarr = {
     enable = lib.mkEnableOption "Bazarr subtitle management";
@@ -41,6 +44,11 @@ in
     # Published under its own name at the module's own port; whether it
     # answers from outside the LAN is the host's call.
     cg.publish.bazarr.port = cfg.port;
+
+    cg.service.backup = {
+      sqliteDatabases.bazarr = "${stack.configPath}/bazarr/db/bazarr.db";
+      sqliteTables.bazarr = [ "table_shows" ];
+    };
 
     # Require media-stack infrastructure
     assertions = [
