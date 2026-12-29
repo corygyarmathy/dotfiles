@@ -78,9 +78,12 @@ let
   stack = config.cg.service.media-stack;
 in
 {
-  # Contributes to config.cg.publish, so it declares it - see
-  # modules/nixos/publish.nix.
-  imports = [ ../../nixos/publish.nix ];
+  # Contributes to config.cg.publish and config.cg.service.backup, so it
+  # declares them - see modules/nixos/publish.nix.
+  imports = [
+    ../../nixos/publish.nix
+    ../backup-restore-test.nix
+  ];
 
   options.cg.service.maintainerr = {
     enable = lib.mkEnableOption "Maintainerr media library maintenance";
@@ -105,6 +108,11 @@ in
       # A collection scan walks the whole Jellyfin library through this UI,
       # which the admin profile's 300-per-10-minutes cuts off partway.
       rateLimitProfile = "none";
+    };
+
+    cg.service.backup = {
+      sqliteDatabases.maintainerr = "${stack.configPath}/maintainerr/maintainerr.sqlite";
+      sqliteTables.maintainerr = [ "settings" ];
     };
 
     # Require media-stack infrastructure

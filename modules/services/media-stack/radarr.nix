@@ -27,9 +27,12 @@ let
   stack = config.cg.service.media-stack;
 in
 {
-  # Contributes to config.cg.publish, so it declares it - see
-  # modules/nixos/publish.nix.
-  imports = [ ../../nixos/publish.nix ];
+  # Contributes to config.cg.publish and config.cg.service.backup, so it
+  # declares them - see modules/nixos/publish.nix.
+  imports = [
+    ../../nixos/publish.nix
+    ../backup-restore-test.nix
+  ];
 
   options.cg.service.radarr = {
     enable = lib.mkEnableOption "Radarr movie management";
@@ -45,6 +48,11 @@ in
     # Published under its own name at the module's own port; whether it
     # answers from outside the LAN is the host's call.
     cg.publish.radarr.port = cfg.port;
+
+    cg.service.backup = {
+      sqliteDatabases.radarr = "${stack.configPath}/radarr/radarr.db";
+      sqliteTables.radarr = [ "Movies" ];
+    };
 
     # Require media-stack infrastructure
     assertions = [

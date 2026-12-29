@@ -28,9 +28,12 @@ let
   stack = config.cg.service.media-stack;
 in
 {
-  # Contributes to config.cg.publish, so it declares it - see
-  # modules/nixos/publish.nix.
-  imports = [ ../../nixos/publish.nix ];
+  # Contributes to config.cg.publish and config.cg.service.backup, so it
+  # declares them - see modules/nixos/publish.nix.
+  imports = [
+    ../../nixos/publish.nix
+    ../backup-restore-test.nix
+  ];
 
   options.cg.service.kavita = {
     enable = lib.mkEnableOption "Kavita reading server";
@@ -47,6 +50,11 @@ in
       port = cfg.port;
       rateLimitProfile = "media"; # a reader: many small requests per page turn
       loginPaths = [ "/api/Account/login" ];
+    };
+
+    cg.service.backup = {
+      sqliteDatabases.kavita = "${config.services.kavita.dataDir}/config/kavita.db";
+      sqliteTables.kavita = [ "AspNetUsers" ];
     };
 
     # Require media-stack infrastructure

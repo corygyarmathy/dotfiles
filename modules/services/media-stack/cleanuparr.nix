@@ -85,9 +85,12 @@ let
   stack = config.cg.service.media-stack;
 in
 {
-  # Contributes to config.cg.publish, so it declares it - see
-  # modules/nixos/publish.nix.
-  imports = [ ../../nixos/publish.nix ];
+  # Contributes to config.cg.publish and config.cg.service.backup, so it
+  # declares them - see modules/nixos/publish.nix.
+  imports = [
+    ../../nixos/publish.nix
+    ../backup-restore-test.nix
+  ];
 
   options.cg.service.cleanuparr = {
     enable = lib.mkEnableOption "Cleanuparr stalled download cleanup";
@@ -113,6 +116,12 @@ in
       # it keeps exactly the signal that healthcheck gave. The front page
       # answers 200 whether or not the app is working.
       probePath = "/health";
+    };
+
+    # Its settings. events.db beside it holds only history and strikes.
+    cg.service.backup = {
+      sqliteDatabases.cleanuparr = "${stack.configPath}/cleanuparr/cleanuparr.db";
+      sqliteTables.cleanuparr = [ "arr_instances" ];
     };
 
     # Require media-stack infrastructure

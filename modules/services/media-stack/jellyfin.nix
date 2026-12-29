@@ -35,11 +35,13 @@ let
   stack = config.cg.service.media-stack;
 in
 {
-  # Reads config.cg.fleet and contributes to config.cg.publish, so it declares
-  # both - see modules/nixos/fleet.nix and modules/nixos/publish.nix.
+  # Reads config.cg.fleet and contributes to config.cg.publish and
+  # config.cg.service.backup, so it declares them - see modules/nixos/fleet.nix
+  # and modules/nixos/publish.nix.
   imports = [
     ../../nixos/fleet.nix
     ../../nixos/publish.nix
+    ../backup-restore-test.nix
   ];
 
   options.cg.service.jellyfin = {
@@ -62,6 +64,11 @@ in
         "/Users/AuthenticateByName"
         "/Users/*/Authenticate" # obsolete, still answered
       ];
+    };
+
+    cg.service.backup = {
+      sqliteDatabases.jellyfin = "${config.services.jellyfin.dataDir}/data/jellyfin.db";
+      sqliteTables.jellyfin = [ "Users" ];
     };
 
     # Require media-stack infrastructure

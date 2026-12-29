@@ -85,7 +85,10 @@ let
         echo ${lib.escapeShellArg "${database} does not exist"} >&2
         exit 1
       fi
-      sqlite3 -bail -cmd '.timeout 30000' ${lib.escapeShellArg database} '.backup ${name}.in-progress.db'
+      # Inside one read transaction. `.backup` alone starts again whenever the
+      # service writes, so it never finishes while the service is busy.
+      sqlite3 -bail -cmd '.timeout 30000' ${lib.escapeShellArg database} \
+        'BEGIN' 'SELECT count(*) FROM sqlite_master' '.backup ${name}.in-progress.db' > /dev/null
 
       mv ${name}.in-progress.db ${name}.db
       rm -f ${name}.prev.db
@@ -406,6 +409,7 @@ in
             database
             "${database}-wal"
             "${database}-shm"
+            "${database}-journal"
             "${sqliteCopies name}/*.in-progress.db*"
           ]) cfg.sqliteDatabases
         );

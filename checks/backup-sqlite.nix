@@ -146,13 +146,14 @@
 
     with subtest("a lost filter comes back from the snapshot"):
         machine.succeed(f"sqlite3 -cmd '.timeout 10000' {LIVE} 'DELETE FROM filter'")
-        work = "/var/tmp/autobrr-restore"
+        work = "/var/tmp/sqlite-restore"
         machine.succeed(f"mkdir -m 0700 {work}")
         machine.succeed(f"restic-first restore latest --target {work} --include {COPIES}")
         machine.succeed(
             "systemctl stop autobrr.service",
             f"mkdir {work}/replaced",
-            f"find {STATE} -maxdepth 1 -name 'autobrr.db*' ! -name '*.backup' -exec mv -t {work}/replaced {{}} +",
+            f"for file in {LIVE} {LIVE}-wal {LIVE}-shm {LIVE}-journal; do "
+            f"if [ -e $file ]; then mv -t {work}/replaced $file; fi; done",
             f"cp {work}{COPY} {LIVE}",
             f"chown --reference={STATE} {LIVE}",
             "systemctl start autobrr.service",
