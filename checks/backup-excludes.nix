@@ -25,8 +25,6 @@ let
         "/var/lib/jellyfin/data/introskipper/introskipper-v2.db"
         "/var/lib/jellyfin/plugins/Moonbase/meta.json"
         "/var/lib/jellyfin/plugins/configurations/Moonbase.xml"
-        "/var/lib/kavita/config/bookmarks/1/page.png"
-        "/var/lib/kavita/config/covers/series1.png"
         "/var/lib/private/AdGuardHome/AdGuardHome.yaml"
         "/var/lib/private/AdGuardHome/data/stats.db"
         "/var/lib/recyclarr/config.yml"
@@ -43,7 +41,7 @@ let
         "/var/lib/hass/home-assistant_v2.db-wal"
         "/var/lib/jellyfin/data/introskipper/introskipper-cache.db"
         "/var/lib/jellyfin/data/introskipper/introskipper-cache.db-wal"
-        "/var/lib/kavita/config/backups/kavita_backup.zip"
+        "/var/lib/kavita/config/kavita.db"
         "/var/lib/private/AdGuardHome/data/querylog.json"
         "/var/lib/private/AdGuardHome/data/querylog.json.1"
       ];

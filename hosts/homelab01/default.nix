@@ -160,6 +160,10 @@ in
         "/var/lib/grafana"
         "/var/lib/private/AdGuardHome"
         "/var/lib/private/autobrr"
+        # Kavita, which no longer runs; what it left is excluded below. Still
+        # listed because changing this list strands every older snapshot (see
+        # docs/runbooks/backups.md). Remove it before deleting the directory: a
+        # missing path fails the backup.
         "/var/lib/kavita"
         "/var/lib/recyclarr"
 
@@ -221,10 +225,6 @@ in
         # segments found with them are in introskipper-v2.db.
         "/var/lib/jellyfin/data/introskipper/introskipper-cache.db*"
 
-        # Kavita's nightly zips of its own state, which is all backed up here
-        # already. restic keeps the history.
-        "/var/lib/kavita/config/backups/**"
-
         # Event history and strikes. The settings are in cleanuparr.db.
         "/srv/arr/cleanuparr/events.db*"
 
@@ -232,6 +232,7 @@ in
         "/srv/arr/huntarr/**"
         "/srv/arr/recyclarr/**" # it now runs from /var/lib/recyclarr
         "/srv/arr/wizarr/**"
+        "/var/lib/kavita/**"
       ];
 
       repositories = {
