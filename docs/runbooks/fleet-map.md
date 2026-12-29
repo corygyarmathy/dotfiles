@@ -19,7 +19,7 @@ Mounts `/srv/media` from homelab02 over NFS.
 Storage + downloads. Holds the ZFS pool `tank` mounted at `/srv/media`
 (2x4TB striped, no redundancy and no backup), exports it via NFS to homelab01
 only. Runs qBittorrent
-inside Gluetun, cross-seed/unpackerr, Grimmory/Shelfmark/Suwayomi,
+inside Gluetun, cross-seed/unpackerr, Grimmory,
 AdGuard (secondary), its own Prometheus + Alertmanager pair.
 
 - Nightly upgrade at 04:15 AWST (15 min offset so both servers never reboot
@@ -34,7 +34,7 @@ AdGuard (secondary), its own Prometheus + Alertmanager pair.
 
 - Both hosts publish through homelab01's Cloudflare Tunnel; LAN clients
   resolve `*.gyarmathy.co` via AdGuard wildcard to homelab01 (or homelab02 for
-  the four explicitly rewritten subdomains).
+  the two explicitly rewritten subdomains).
 - Monitoring UIs are LAN-only: prometheus./alertmanager./grafana. respond 403
   from outside 10.20.2.0/24. Remote access = ssh tunnel as usual.
 - Prometheus scrapes both hosts' node_exporter (:9100) and smartctl (:9633)

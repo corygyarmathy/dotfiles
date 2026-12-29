@@ -201,7 +201,7 @@ let
     homelab01 = [
       "alive" # the other host's Caddy, for the tunnel
       "jellyfin" # players on the LAN that find the server by discovery
-      "prowlarr" # cross-seed and Shelfmark, from the VPN's namespace
+      "prowlarr" # cross-seed, from the VPN's namespace
     ];
     homelab02 = [ "alive" ];
   };

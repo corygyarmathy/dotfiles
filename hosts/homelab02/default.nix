@@ -367,7 +367,10 @@ in
     };
 
     # Search-and-grab for books and audiobooks, feeding Grimmory's BookDrop.
-    # It lives here rather than on homelab01 with the other reading services
+    # Not used: books go into BookDrop by hand. To enable it, add a DNS rewrite
+    # in adguard-home.nix, because the wildcard there points at homelab01.
+    #
+    # It belongs here rather than on homelab01 with the other reading services
     # because BookDrop watches with inotify, which does not fire for writes
     # arriving over NFS from another machine. It shares Gluetun's network
     # namespace, so its UI is published by the gluetun container, not this one.
@@ -375,18 +378,14 @@ in
     # This replaced LazyLibrarian, which is gone. Shelfmark covers the search
     # half; author monitoring was the other half and was given up knowingly,
     # since it was not being used.
-    #
-    # Needs a DNS rewrite in adguard-home.nix to reach this host -- the
-    # wildcard there points everything else at homelab01.
-    shelfmark.enable = true;
+    shelfmark.enable = false;
 
-    # Manga sources, downloading CBZ into /srv/media/suwayomi. Kept out of the
+    # Manga sources, downloading CBZ into /srv/media/suwayomi. Not used; it also
+    # needs a DNS rewrite in adguard-home.nix to be enabled. Kept out of the
     # curated manga tree because it writes its own layout; add it as its own
     # library in Grimmory. Here rather than homelab01 because manga downloads
     # are many small files and this host owns the pool.
-    #
-    # Also needs a DNS rewrite in adguard-home.nix.
-    suwayomi.enable = true;
+    suwayomi.enable = false;
 
     # -------------------------------------------------------------------------
     # Services that stay on homelab01

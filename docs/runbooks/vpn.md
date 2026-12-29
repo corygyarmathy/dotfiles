@@ -1,6 +1,6 @@
 # VPN (Gluetun)
 
-homelab02's qBittorrent (and Shelfmark's UI) run inside a Gluetun container:
+homelab02's qBittorrent and cross-seed run inside a Gluetun container:
 all egress goes through a WireGuard VPN, and qBittorrent's listening port is
 forwarded through it. Metrics come from the `gluetun-health-exporter`
 textfile collector polling Gluetun's control API.
