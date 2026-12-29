@@ -283,6 +283,11 @@ files are hidden, and the bucket's lifecycle rule deletes them 90 days later.
 [ADR 0017](../adr/0017-the-b2-backup-cannot-be-destroyed-from-its-server.md)
 says why.
 
+The nightly job does not create the repository. If it fails because there is
+none, the files were probably hidden: go to
+[Files that were hidden](#files-that-were-hidden). Run `restic-b2 init` only for
+a new, empty bucket.
+
 ### On the server
 
 `restic-b2` has the repository, password and key filled in. As root:

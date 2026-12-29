@@ -17,9 +17,9 @@ restic also has to remove old snapshots, or the repository grows without limit. 
 
 The server's B2 key has no right to delete. When that key removes a file, B2 hides it and keeps the contents. A lifecycle rule on the bucket, which the key cannot change, deletes hidden files 90 days later. restic prunes as usual and does not notice the difference.
 
-Ninety days is the time allowed to notice that something is wrong and restore.
+Ninety days is the time allowed to notice that something is wrong and restore. So that an emptied bucket is noticed, the nightly job never creates this repository: it fails and raises an alert. The repository is created once by hand.
 
-Each server has its own bucket, key and restic password, held only in that server's secrets file. Neither server can open or change the other's bucket.
+Each server has its own bucket, key and restic password, held only in that server's secrets file. Neither key works on the other's bucket.
 
 The rights to delete files, change the rule and make keys stay with the Backblaze account and are not on any server or in this repository.
 

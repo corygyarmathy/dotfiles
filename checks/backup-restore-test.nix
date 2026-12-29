@@ -86,6 +86,7 @@
           second = {
             repository = "s3:http://127.0.0.1:7070/bucket/restic";
             passwordSecret = "backups/second/password";
+            initialize = false;
             s3 = {
               region = "us-west-004";
               keyIdSecret = "backups/second/key-id";
@@ -212,6 +213,7 @@
 
     machine.wait_for_open_port(7070)
     machine.succeed(f"{RCLONE} rclone backend versioning b2:bucket Enabled")
+    machine.succeed("restic-second init")
 
     machine.wait_for_unit("autobrr.service")
     machine.wait_for_open_port(7474)
@@ -280,6 +282,11 @@
         before = machine.succeed("date -u +%Y-%m-%dT%H:%M:%SZ").strip()
         machine.succeed("sleep 2", f"{RCLONE} rclone delete b2:bucket")
         machine.fail("restic-second cat config")
+        # The nightly job reports it, and does not start a new repository.
+        machine.fail("systemctl start restic-backups-second.service")
+        machine.succeed(f"grep -E '^restic_backup_last_run_success.* 0$' {METRICS}/restic_backup_second.prom")
+        machine.fail("restic-second cat config")
+        machine.succeed("systemctl reset-failed restic-backups-second.service")
         machine.succeed(
             f"{RCLONE} RCLONE_S3_VERSION_AT={before} RESTIC_PASSWORD=another-password "
             "restic -r rclone:b2:bucket/restic --no-lock --no-cache restore latest --target /tmp/earlier"

@@ -208,6 +208,8 @@ in
         b2 = {
           repository = "s3:https://s3.us-west-004.backblazeb2.com/hl02-restic-97409be20e/restic";
           passwordSecret = "backups/b2/password";
+          # An emptied bucket must fail the job, not get a new repository.
+          initialize = false;
           s3 = {
             region = "us-west-004";
             keyIdSecret = "backups/b2/key-id";

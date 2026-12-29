@@ -142,6 +142,17 @@ let
         description = "Name of the sops secret holding this repo's restic password.";
       };
 
+      initialize = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Create the repository when there is none. Turn off where a missing
+          repository means that something removed it: the job then fails,
+          instead of starting an empty one and reporting success. Create it
+          once by hand, with `restic-<name> init`.
+        '';
+      };
+
       s3 = mkOption {
         default = null;
         description = "Credentials for an `s3:` repository. Null for any other backend.";
@@ -440,7 +451,7 @@ in
 
     # Generate a restic backup job for each configured repository
     services.restic.backups = mapAttrs (name: repo: {
-      initialize = true;
+      inherit (repo) initialize;
       repository = repo.repository;
       passwordFile = config.sops.secrets.${repo.passwordSecret}.path;
       environmentFile = mkIf (repo.s3 != null) config.sops.templates.${s3EnvironmentName name}.path;
