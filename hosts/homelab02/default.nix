@@ -161,8 +161,10 @@ in
         # Services with state outside /srv/arr
         "/var/lib/private/AdGuardHome"
 
-        # Suwayomi's database, installed extensions and library metadata.
-        # The downloaded chapters live in the media pool and are not this.
+        # Suwayomi, which no longer runs; what it left is excluded below. Still
+        # listed because changing this list strands every older snapshot (see
+        # docs/runbooks/backups.md). Remove it before deleting the directory: a
+        # missing path fails the backup.
         "/var/lib/suwayomi-server"
       ];
 
@@ -175,6 +177,20 @@ in
         # writes a consistent dump to /srv/arr/grimmory/db-dump at 02:00,
         # half an hour before the restic window, and that is what gets backed up.
         "/srv/arr/grimmory/mariadb/databases/**"
+
+        # Cover thumbnails of books waiting in BookDrop. The books are in
+        # /srv/media/bookdrop.
+        "/srv/arr/grimmory/data/bookdrop_temp/**"
+
+        # The IP-to-country database, which qBittorrent downloads monthly.
+        "/srv/arr/qbittorrent/**/GeoDB/**"
+
+        # The DNS query log, which AdGuard itself drops after a day.
+        "/var/lib/private/AdGuardHome/data/querylog.json*"
+
+        # Left on disk by services that no longer run.
+        "/srv/arr/shelfmark/**"
+        "/var/lib/suwayomi-server/**"
       ];
 
       repositories = {

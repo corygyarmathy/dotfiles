@@ -437,6 +437,8 @@ in
   afk-agent-tokens = import ./afk-agent-tokens.nix { inherit self; };
   # Not a VM: the merge queue is a script, run against a stand-in `gh`.
   automerge-nudge = import ./automerge-nudge.nix { inherit pkgs; };
+  # Not a VM: restic can judge the patterns on any tree.
+  backup-excludes = import ./backup-excludes.nix { inherit pkgs self; };
   backup-postgresql = testLib.mkTest ./backup-postgresql.nix;
   backup-restore-test = testLib.mkTest ./backup-restore-test.nix;
   backup-service-databases = testLib.mkTest ./backup-service-databases.nix;

@@ -87,8 +87,8 @@ snapshots have stopped advancing.
 
 ### Do now
 
-- `ssh homelab01 sudo ls -l /var/backup/postgresql` - the newest of `all.sql.gz`
-  and `all.prev.sql.gz` is the dump the backups carry.
+- `ssh homelab01 sudo ls -l /var/backup/postgresql` - the newest of `all.sql`
+  and `all.prev.sql` is the dump the backups carry.
 - `systemctl status postgresql.service postgresqlBackup.service` - PostgreSQL
   down means the dump was skipped, not failed.
 - `journalctl -u postgresqlBackup.service --since -2d` - a `pg_dumpall` error,
@@ -98,7 +98,7 @@ snapshots have stopped advancing.
 
 - ResticBackupStale firing too: the dump has no timer and only runs as part of
   a restic job, so fix that alert first.
-- An `all.in-progress.sql.gz` is what a failed dump left behind. It is
+- An `all.in-progress.sql` is what a failed dump left behind. It is
   incomplete; do not restore from it.
 
 ### Fix
@@ -127,7 +127,7 @@ repository until this passes.
 | ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
 | `has no data in the snapshot`            | The path is missing, or empty, or a symlink. For SQLite, first check `backup-sqlite-<name>.service`: a failed copy leaves only `<name>.prev.db` |
 | `integrity_check:` something but `ok`    | The database is damaged. Run the same check on the live one                                                                                     |
-| `did not load cleanly`, `unexpected end` | The PostgreSQL dump is incomplete                                                                                                               |
+| `did not load cleanly`, `dump cut short` | The PostgreSQL dump is incomplete                                                                                                               |
 | `has no rows`                            | It restored, but the table is empty. Expected only if the service holds nothing                                                                 |
 | `snapshot is over 26 hours old`          | No backup last night: see ResticBackupStale                                                                                                     |
 | `could not read the repository`          | Network or credentials: see ResticBackupFailed                                                                                                  |
@@ -174,12 +174,12 @@ homelab01, with `miniflux` as the example:
     ls -l "$work/var/backup/postgresql"
     ```
 
-    Use `all.sql.gz`, or `all.prev.sql.gz` if that is the only one: that night's
+    Use `all.sql`, or `all.prev.sql` if that is the only one: that night's
     dump failed and this is the last good one. Either way, compare the file's
-    date with the snapshot's. An older `all.sql.gz` means PostgreSQL was down
+    date with the snapshot's. An older `all.sql` means PostgreSQL was down
     that night, and anything written since that date is not in it. Snapshots
     with neither file predate the dumps and hold a raw data directory that may
-    not start.
+    not start. Older dumps are gzipped, as `all.sql.gz`: `gunzip` it first.
 
 2. Load it into a scratch cluster, reachable only through a socket in `$work`.
    `role "postgres" already exists` is the one error to expect.
@@ -190,7 +190,7 @@ homelab01, with `miniflux` as the example:
     sudo -u postgres initdb -D "$work/data"
     sudo -u postgres pg_ctl -D "$work/data" -w -l "$work/server.log" \
       -o "-c listen_addresses= -c unix_socket_directories=$work" start
-    zcat "$work/var/backup/postgresql/all.sql.gz" | sudo -u postgres psql -q -h "$work" -d postgres
+    sudo -u postgres psql -q -h "$work" -d postgres < "$work/var/backup/postgresql/all.sql"
     sudo -u postgres psql -h "$work" -d miniflux -c '\dt'
     ```
 

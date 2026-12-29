@@ -106,7 +106,6 @@ let
         lib.makeBinPath [
           pkgs.coreutils
           pkgs.gnugrep
-          pkgs.gzip
         ]
       } \
       --setenv LOCALE_ARCHIVE ${config.i18n.glibcLocales}/lib/locale/locale-archive \
@@ -194,16 +193,22 @@ let
 
     # The last good dump, when that night's failed. How old it is allowed to
     # be is for PostgresqlDumpStale.
-    dump=.${postgresqlDumps}/all.sql.gz
+    dump=.${postgresqlDumps}/all.sql
     if [ ! -e "$dump" ]; then
-      dump=.${postgresqlDumps}/all.prev.sql.gz
+      dump=.${postgresqlDumps}/all.prev.sql
     fi
 
     initdb --username=postgres --encoding=UTF8 --locale=C ./data > ./initdb.log
     pg_ctl -D ./data -w -l ./server.log \
       -o "-c listen_addresses= -c unix_socket_directories=/scratch -c fsync=off" start
 
-    gzip -dc "$dump" | psql -q -d postgres > /dev/null 2> ./errors.log
+    # The last thing pg_dumpall writes. psql loads a dump cut short between two
+    # statements without an error.
+    if ! tail -n 10 "$dump" | grep -qx -e '-- PostgreSQL database cluster dump complete'; then
+      echo "PostgreSQL dump cut short" >&2
+      exit 1
+    fi
+    psql -q -d postgres < "$dump" > /dev/null 2> ./errors.log
     # The dump creates every role, and initdb has made this one.
     if grep 'ERROR:' ./errors.log | grep -v 'role "postgres" already exists' >&2; then
       echo "the dump did not load cleanly" >&2

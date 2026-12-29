@@ -444,6 +444,9 @@ in
     # fresh dump, however late that backup runs.
     services.postgresqlBackup = mkIf hasPostgresql {
       enable = true;
+      # restic compresses it, and finds what has not changed since last night
+      # more easily in plain text.
+      compression = "none";
       startAt = [ ];
     };
 
@@ -483,7 +486,12 @@ in
         postgresqlBackup.serviceConfig.TimeoutStartSec = "15min";
         # Only reached when the dump succeeded. `+` because the dump runs as
         # postgres, which cannot write to the metrics directory.
-        postgresqlBackup.serviceConfig.ExecStartPost = "+${postgresqlMetricsScript}";
+        postgresqlBackup.serviceConfig.ExecStartPost = [
+          # From when the dumps were gzipped. Kept until there is a good dump to
+          # replace them, and then nothing else would remove them.
+          "${pkgs.coreutils}/bin/rm -f ${postgresqlDumps}/all.sql.gz ${postgresqlDumps}/all.prev.sql.gz"
+          "+${postgresqlMetricsScript}"
+        ];
       })
     ];
 
