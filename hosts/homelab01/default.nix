@@ -160,12 +160,16 @@ in
         "/var/lib/grafana"
         "/var/lib/private/AdGuardHome"
         "/var/lib/private/autobrr"
+        # Kavita, which no longer runs; what it left is excluded below. Still
+        # listed because changing this list strands every older snapshot (see
+        # docs/runbooks/backups.md). Remove it before deleting the directory: a
+        # missing path fails the backup.
         "/var/lib/kavita"
         "/var/lib/recyclarr"
 
         # Home Assistant: onboarding, device pairing (Hue app key, TRADFRI
-        # PSK, Kasa credentials), automations and history. None of it can be
-        # regenerated from this repository.
+        # PSK, Kasa credentials) and automations. None of it can be regenerated
+        # from this repository. Its history is left out below.
         "/var/lib/hass"
 
         # Home Assistant's Matter fabric (matterjs-server, a DynamicUser
@@ -202,6 +206,33 @@ in
 
         # Vikunja
         "/var/lib/vikunja"
+
+        # Home Assistant's history and statistics, and nothing else: settings,
+        # users and devices are files under .storage. It starts a new one when
+        # this is missing.
+        "/var/lib/hass/home-assistant_v2.db"
+        "/var/lib/hass/home-assistant_v2.db-wal"
+        "/var/lib/hass/home-assistant_v2.db-shm"
+
+        # Fetched from grafana.com at startup. Their settings are in Grafana's
+        # database. A plugin installed by hand would have to be again.
+        "/var/lib/grafana/plugins/**"
+
+        # The DNS query log, which AdGuard itself drops after a day.
+        "/var/lib/private/AdGuardHome/data/querylog.json*"
+
+        # Audio and video fingerprints, computed again when needed. The
+        # segments found with them are in introskipper-v2.db.
+        "/var/lib/jellyfin/data/introskipper/introskipper-cache.db*"
+
+        # Event history and strikes. The settings are in cleanuparr.db.
+        "/srv/arr/cleanuparr/events.db*"
+
+        # Left on disk by services that no longer run here.
+        "/srv/arr/huntarr/**"
+        "/srv/arr/recyclarr/**" # it now runs from /var/lib/recyclarr
+        "/srv/arr/wizarr/**"
+        "/var/lib/kavita/**"
       ];
 
       repositories = {

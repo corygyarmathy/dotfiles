@@ -94,10 +94,27 @@
 
       with subtest("the dump has no timer; only a backup starts it"):
           machine.fail("systemctl cat postgresqlBackup.timer")
-          machine.fail(f"test -e {DUMPS}/all.sql.gz")
+          machine.fail(f"test -e {DUMPS}/all.sql")
 
       with subtest("a host that has never had a good dump says so"):
           assert last_good_dump() == 0
+
+      # What the hosts hold from when the dumps were gzipped.
+      OLD_DUMPS = [f"{DUMPS}/all.sql.gz", f"{DUMPS}/all.prev.sql.gz"]
+      machine.succeed(*[f"runuser -u postgres -- touch -d '3 days ago' {old}" for old in OLD_DUMPS])
+
+      with subtest("a gzipped dump is kept until there is a new one"):
+          machine.succeed("systemctl stop postgresql.service")
+          machine.succeed(f"mv {DATA_DIR}/global/pg_control /root/pg_control")
+          machine.succeed("systemctl start restic-backups-first.service")
+          files = snapshot_files("first")
+          assert set(OLD_DUMPS) <= set(files), files
+          machine.succeed("/run/current-system/activate")
+          age = int(machine.succeed("date +%s")) - last_good_dump()
+          assert 259000 < age < 260000, age
+          machine.succeed(f"mv /root/pg_control {DATA_DIR}/global/pg_control")
+          machine.succeed("systemctl reset-failed postgresql.service")
+          machine.succeed("systemctl start postgresql.target")
 
       with subtest("each job takes its own dump before it reads anything"):
           before = int(machine.succeed("date +%s"))
@@ -108,11 +125,13 @@
           machine.succeed("systemctl start restic-backups-second.service")
           assert last_good_dump() > first_dump
 
-          first = machine.succeed(f"restic-first dump latest {DUMPS}/all.sql.gz | zcat")
+          first = machine.succeed(f"restic-first dump latest {DUMPS}/all.sql")
           assert "written-before-first" in first
           assert "written-before-second" not in first
-          second = machine.succeed(f"restic-second dump latest {DUMPS}/all.sql.gz | zcat")
+          second = machine.succeed(f"restic-second dump latest {DUMPS}/all.sql")
           assert "written-before-second" in second
+          leftover = [f for f in snapshot_files("first") if f.endswith(".gz")]
+          assert not leftover, leftover
 
       with subtest("each job's metrics name it by a label the scrape leaves alone"):
           for job in ["first", "second"]:
@@ -140,8 +159,7 @@
               f"-o '-c listen_addresses= -c unix_socket_directories={work}' start"
           )
           machine.succeed(
-              f"cd {work} && zcat {work}{DUMPS}/all.sql.gz "
-              f"| runuser -u postgres -- psql -q -h {work} -d postgres"
+              f"cd {work} && runuser -u postgres -- psql -q -h {work} -d postgres < {work}{DUMPS}/all.sql"
           )
 
           psql("DROP DATABASE app", db="postgres")
@@ -196,7 +214,7 @@
           other = machine.succeed("restic-first dump latest /srv/other/file")
           assert other.strip() == "during-outage", other
           assert last_good_dump() == good_dump
-          assert f"{DUMPS}/all.sql.gz" in snapshot_files("first")
+          assert f"{DUMPS}/all.sql" in snapshot_files("first")
 
           machine.succeed(f"mv /root/pg_control {DATA_DIR}/global/pg_control")
           machine.succeed("systemctl reset-failed postgresql.service")
@@ -217,11 +235,11 @@
               machine.succeed("systemctl is-failed postgresqlBackup.service")
               assert last_good_dump() == good_dump
 
-          machine.succeed(f"test -e {DUMPS}/all.in-progress.sql.gz")
+          machine.succeed(f"test -e {DUMPS}/all.in-progress.sql")
           files = snapshot_files("first")
-          assert f"{DUMPS}/all.in-progress.sql.gz" not in files, files
-          assert f"{DUMPS}/all.sql.gz" not in files, files
-          kept = machine.succeed(f"restic-first dump latest {DUMPS}/all.prev.sql.gz | zcat")
+          assert f"{DUMPS}/all.in-progress.sql" not in files, files
+          assert f"{DUMPS}/all.sql" not in files, files
+          kept = machine.succeed(f"restic-first dump latest {DUMPS}/all.prev.sql")
           assert "written-before-second" in kept
           other = machine.succeed("restic-first dump latest /srv/other/file")
           assert other.strip() == "changed", other

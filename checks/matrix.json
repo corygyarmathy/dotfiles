@@ -8,6 +8,7 @@
   "alertmanager-config",
   "auto-upgrade-build-gate",
   "automerge-nudge",
+  "backup-excludes",
   "backup-postgresql",
   "backup-restore-test",
   "backup-service-databases",

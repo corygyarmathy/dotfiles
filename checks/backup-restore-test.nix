@@ -194,7 +194,7 @@
             assert passed == TESTS, log
 
     with subtest("a dump kept from an earlier night is accepted"):
-        machine.succeed(f"rm -f {DUMPS}/all.prev.sql.gz", f"mv {DUMPS}/all.sql.gz {DUMPS}/all.prev.sql.gz")
+        machine.succeed(f"rm -f {DUMPS}/all.prev.sql", f"mv {DUMPS}/all.sql {DUMPS}/all.prev.sql")
         snapshot_as_is()
         passed, log = restore_test()
         assert passed == TESTS, log
@@ -220,11 +220,11 @@
 
     with subtest("a dump cut short fails"):
         backup()
-        machine.succeed(f"truncate -s -100 {DUMPS}/all.sql.gz")
+        machine.succeed(f"truncate -s -100 {DUMPS}/all.sql")
         snapshot_as_is()
         passed, log = restore_test()
         assert passed == ["autobrr", "sandbox"], log
-        assert "unexpected end of file" in log, log
+        assert "PostgreSQL dump cut short" in log, log
 
     with subtest("a test that hangs is cut off, and is cleaned up after"):
         limit = machine.succeed("systemctl show -P TimeoutStartUSec restic-restore-test-first.service").strip()

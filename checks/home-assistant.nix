@@ -26,6 +26,7 @@
 # - The Matter integration connects to matterjs-server at its default URL,
 #   the server listens on loopback only, and the UDP conntrack timeout its
 #   subscriptions depend on is in effect after boot.
+{ pkgs, ... }:
 {
   name = "home-assistant";
 
@@ -243,5 +244,20 @@
               # missing dependency is an HTTP error, which -f has already
               # failed on.
               assert flow["type"] in ("form", "abort", "create_entry"), f"{handler}: {flow}"
+
+      with subtest("without its database it keeps everything but the history"):
+          # What a restore gives, because the backup leaves the database out.
+          machine.succeed("systemctl stop home-assistant.service", "rm /var/lib/hass/home-assistant_v2.db*")
+          machine.succeed("systemctl start home-assistant.service")
+          # The same user's token, and what the editors saved.
+          for entity in ["automation.test_automation", "script.test_script", "scene.test_scene"]:
+              machine.wait_until_succeeds(f"curl -sf {auth} {base}/api/states/{entity}", timeout=300)
+          entries = json.loads(machine.succeed(f"curl -sf {auth} {base}/api/config/config_entries/entry"))
+          assert {"matter", "google_translate"} <= {e["domain"] for e in entries}, entries
+          machine.wait_until_succeeds(
+              "${pkgs.sqlite}/bin/sqlite3 -readonly /var/lib/hass/home-assistant_v2.db "
+              "'SELECT count(*) FROM states' | grep -qvx 0",
+              timeout=120,
+          )
     '';
 }
