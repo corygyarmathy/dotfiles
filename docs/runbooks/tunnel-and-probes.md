@@ -82,6 +82,19 @@ raises ServiceDown instead.
 
 - `systemctl restart caddy`. If it refuses its config, roll back the generation.
 
+## Turning off a public app
+
+Not an alert. Homelab01 adds the public DNS records but nothing removes them:
+`cloudflared` has no command for it.
+
+1. Disable the service, or set its `localOnly = true`, and deploy homelab01.
+2. In the Cloudflare dashboard, delete the DNS record for its hostname. Leave
+   the others alone.
+
+Until step 2 the leftover record exposes nothing: the tunnel answers 404 for a
+hostname it does not list. If the app comes back, `cloudflared-route-dns.service`
+adds the record again.
+
 ## A visitor is getting 429s
 
 Not an alert. Caddy limits requests from the internet per visitor and per
