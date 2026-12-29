@@ -551,6 +551,27 @@ groups:
         annotations:
           runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticbackupstale"
           summary: "Restic backup {{ $labels.restic_job }} on {{ $labels.host }} hasn't run in over 26 hours"
+      # Snapshots that vanish leave a repository restic calls healthy, and the
+      # newest one is all the restore test reads. How many fewer there are than
+      # at any time in the last week.
+      - record: restic_backup_snapshots:drop7d
+        expr: max_over_time(restic_backup_snapshots[7d]) - restic_backup_snapshots
+      # Retention (7 daily, 4 weekly, 3 monthly) leaves 10 to 12 snapshots of a
+      # nightly job, and alone takes the count down by at most 2 in a week. Old
+      # path sets only add a constant. Revisit the 5 if retention changes.
+      #
+      # Held for 14 days, because the count grows back by one a night and would
+      # clear this within the week. Both windows together must stay inside
+      # Prometheus's 30 days of retention.
+      - alert: ResticSnapshotsLost
+        expr: max_over_time(restic_backup_snapshots:drop7d[14d]) > 5
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticsnapshotslost"
+          summary: "{{ $value }} snapshots disappeared from the {{ $labels.restic_job }} backup of {{ $labels.host }}"
+          description: "This is more than the retention policy removes. Do not prune or run the job again until it is explained. Check: restic-{{ $labels.restic_job }} snapshots"
       # Both jobs can succeed for months and save nothing usable (#585).
       - alert: ResticRestoreTestFailed
         expr: restic_restore_test_success == 0

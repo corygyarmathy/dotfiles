@@ -1,0 +1,166 @@
+# promtool unit tests for rules that look back over weeks.
+#
+# Apart from alert-rules.test.yml because evaluating every rule once a minute
+# over four weeks takes minutes, and `evaluation_interval` is set per file.
+rule_files:
+  - "@RULES@"
+
+evaluation_interval: 10m
+
+tests:
+  # ResticSnapshotsLost, which a healthy repository must never raise. The daily
+  # counts are what restic's own policy leaves for a nightly job. It stays up for
+  # 14 days, so looking once every 14 misses nothing. Two hours apart, because
+  # promtool refuses a query over 10,000 samples.
+  - interval: 2h
+    input_series:
+      # From its first night.
+      - series: 'restic_backup_snapshots{job="node",instance="homelab01:9100",host="homelab01",restic_job="new"}'
+        values: "1x11 2x11 3x11 4x11 5x11 6x11 7x11 8x35 9x83 10x83 11x11 10x35"
+      # Across a month end, where the count takes its largest step down.
+      - series: 'restic_backup_snapshots{job="node",instance="homelab01:9100",host="homelab01",restic_job="steady"}'
+        values: "10x23 11x71 12x11 11x71 12x11 10x71 11x71"
+      # Off for 20 days. The old count is served until the first job is done.
+      - series: 'restic_backup_snapshots{job="node",instance="homelab01:9100",host="homelab01",restic_job="off"}'
+        values: "11x23 12x11 _x240 12x0 9x58"
+      # Old path sets, which retention never removes.
+      - series: 'restic_backup_snapshots{job="node",instance="homelab01:9100",host="homelab01",restic_job="old-sets"}'
+        values: "82x23 83x71 84x11 83x71 84x11 82x71 83x71"
+      # The backed up paths change on the fourth day, which starts a new group.
+      - series: 'restic_backup_snapshots{job="node",instance="homelab01:9100",host="homelab01",restic_job="new-paths"}'
+        values: "10x11 11x11 12x11 13x11 14x11 15x11 16x11 17x11 18x11 19x11 20x35 21x83 22x83 23x11"
+      # A night whose count could not be read, and one far from any other.
+      - series: 'restic_backup_snapshots{job="node",instance="homelab01:9100",host="homelab01",restic_job="unread"}'
+        values: "12x11 _x12 10x23 _x240 10x47"
+
+    alert_rule_test:
+      - eval_time: 13d
+        alertname: ResticSnapshotsLost
+        exp_alerts: []
+      - eval_time: 27d
+        alertname: ResticSnapshotsLost
+        exp_alerts: []
+
+  # And the ways to lose them, all on the fourth day.
+  - interval: 2h
+    input_series:
+      # All but the newest. The count grows back, one a night.
+      - series: 'restic_backup_snapshots{job="node",instance="homelab01:9100",host="homelab01",restic_job="lost"}'
+        values: "11x35 2x11 3x11 4x11 5x11 6x11 7x11 8x35 9x83 10x59"
+      # The same, in a repository that also holds old path sets.
+      - series: 'restic_backup_snapshots{job="node",instance="homelab01:9100",host="homelab01",restic_job="part"}'
+        values: "82x35 73x11 74x11 75x11 76x11 77x11 78x11 79x11 80x167"
+      # The next counts could not be read, which must not clear it.
+      - series: 'restic_backup_snapshots{job="node",instance="homelab01:9100",host="homelab01",restic_job="unread"}'
+        values: "11x35 2x11 _x36 6x203"
+      # Old path sets removed on purpose: nothing grows back.
+      - series: 'restic_backup_snapshots{job="node",instance="homelab01:9100",host="homelab01",restic_job="clean-up"}'
+        values: "82x35 14x287"
+
+    alert_rule_test:
+      - eval_time: 71h
+        alertname: ResticSnapshotsLost
+        exp_alerts: []
+      - eval_time: 73h
+        alertname: ResticSnapshotsLost
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: clean-up
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticsnapshotslost"
+              summary: "68 snapshots disappeared from the clean-up backup of homelab01"
+              description: "This is more than the retention policy removes. Do not prune or run the job again until it is explained. Check: restic-clean-up snapshots"
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: lost
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticsnapshotslost"
+              summary: "9 snapshots disappeared from the lost backup of homelab01"
+              description: "This is more than the retention policy removes. Do not prune or run the job again until it is explained. Check: restic-lost snapshots"
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: part
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticsnapshotslost"
+              summary: "9 snapshots disappeared from the part backup of homelab01"
+              description: "This is more than the retention policy removes. Do not prune or run the job again until it is explained. Check: restic-part snapshots"
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: unread
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticsnapshotslost"
+              summary: "9 snapshots disappeared from the unread backup of homelab01"
+              description: "This is more than the retention policy removes. Do not prune or run the job again until it is explained. Check: restic-unread snapshots"
+      - eval_time: 16d
+        alertname: ResticSnapshotsLost
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: clean-up
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticsnapshotslost"
+              summary: "68 snapshots disappeared from the clean-up backup of homelab01"
+              description: "This is more than the retention policy removes. Do not prune or run the job again until it is explained. Check: restic-clean-up snapshots"
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: lost
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticsnapshotslost"
+              summary: "9 snapshots disappeared from the lost backup of homelab01"
+              description: "This is more than the retention policy removes. Do not prune or run the job again until it is explained. Check: restic-lost snapshots"
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: part
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticsnapshotslost"
+              summary: "9 snapshots disappeared from the part backup of homelab01"
+              description: "This is more than the retention policy removes. Do not prune or run the job again until it is explained. Check: restic-part snapshots"
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: unread
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticsnapshotslost"
+              summary: "9 snapshots disappeared from the unread backup of homelab01"
+              description: "This is more than the retention policy removes. Do not prune or run the job again until it is explained. Check: restic-unread snapshots"
+      # Three weeks after they were removed, the last of them clears.
+      - eval_time: 22d
+        alertname: ResticSnapshotsLost
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: node
+              instance: homelab01:9100
+              host: homelab01
+              restic_job: clean-up
+            exp_annotations:
+              runbook_url: "https://github.com/corygyarmathy/dotfiles/blob/master/docs/runbooks/backups#resticsnapshotslost"
+              summary: "68 snapshots disappeared from the clean-up backup of homelab01"
+              description: "This is more than the retention policy removes. Do not prune or run the job again until it is explained. Check: restic-clean-up snapshots"
+      - eval_time: 25d
+        alertname: ResticSnapshotsLost
+        exp_alerts: []

@@ -251,6 +251,8 @@
             backup(job)
             passed, log = restore_test(job)
             assert passed == TESTS, log
+            # The count is read with the repository's own credentials too.
+            machine.succeed(f"grep -E '^restic_backup_snapshots.* [1-9]' {METRICS}/restic_backup_{job}.prom")
 
     with subtest("a repository with its own password and credentials uses only those"):
         first = "restic -r /srv/restic/first --no-cache cat config"
