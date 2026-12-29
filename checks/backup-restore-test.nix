@@ -8,13 +8,22 @@
 # those programs create: an update that renames one fails here, and not on the
 # host a week later. Wallabag is a container and cannot run in this harness.
 #
+# `first` uses the shared restic password. `second` has its own, and is on an S3
+# server that wants credentials, so it also covers what a repository can set for
+# itself (`passwordSecret`, `s3`).
+#
 # The `sandbox` test is this file's own. It looks at what a script can reach,
 # and hangs when told to.
 {
   name = "backup-restore-test";
 
   nodes.machine =
-    { lib, ... }:
+    {
+      config,
+      lib,
+      pkgs,
+      ...
+    }:
     {
       imports = [
         ../modules/services/backup-restore-test.nix
@@ -27,6 +36,7 @@
         (import ./stub-secrets.nix {
           secrets = {
             "backups/restic/password" = "not-a-real-password";
+            "backups/second/password" = "another-password";
             "miniflux/admin-credentials" = ''
               ADMIN_USERNAME=admin
               ADMIN_PASSWORD=not-a-real-password
@@ -34,9 +44,23 @@
             "miniflux/db-password" = "not-a-real-password";
             "miniflux/media-proxy-key" = "not-a-real-key";
           };
-          templates."miniflux-env" = ''
-            DATABASE_URL=postgresql://miniflux:not-a-real-password@127.0.0.1/miniflux?sslmode=disable
-          '';
+          templates = {
+            "miniflux-env" = ''
+              DATABASE_URL=postgresql://miniflux:not-a-real-password@127.0.0.1/miniflux?sslmode=disable
+            '';
+            # What the module wrote, filled in as sops-nix would.
+            "backup-second-env" =
+              lib.replaceStrings
+                [
+                  config.sops.placeholder."backups/second/key-id"
+                  config.sops.placeholder."backups/second/secret-key"
+                ]
+                [
+                  "test-key-id"
+                  "test/secret+key"
+                ]
+                config.sops.templates."backup-second-env".content;
+          };
         })
       ];
 
@@ -60,7 +84,13 @@
         repositories = {
           first.repository = "/srv/restic/first";
           second = {
-            repository = "/srv/restic/second";
+            repository = "s3:http://127.0.0.1:7070/bucket/restic";
+            passwordSecret = "backups/second/password";
+            s3 = {
+              region = "us-west-004";
+              keyIdSecret = "backups/second/key-id";
+              secretKeySecret = "backups/second/secret-key";
+            };
             restoreTestSchedule = "Sun 13:00";
           };
         };
@@ -89,9 +119,21 @@
 
       systemd.tmpfiles.rules = [
         "d /srv/restic 0700 root root -"
+        "d /srv/s3/bucket 0700 root root -"
+        "d /srv/s3-versions 0700 root root -"
         "d /srv/other 0755 root root -"
         "f /srv/other/file 0644 root root - other-state"
       ];
+
+      environment.systemPackages = [ pkgs.rclone ];
+      systemd.services.s3-server = {
+        wantedBy = [ "multi-user.target" ];
+        environment = {
+          ROOT_ACCESS_KEY = "test-key-id";
+          ROOT_SECRET_KEY = "test/secret+key";
+        };
+        serviceConfig.ExecStart = "${lib.getExe pkgs.versitygw} --port 127.0.0.1:7070 --region us-west-004 posix --versioning-dir /srv/s3-versions /srv/s3";
+      };
 
       specialisation.fewer-tests.configuration = {
         cg.service.backup.repositories = lib.mkForce {
@@ -156,6 +198,21 @@
         machine.succeed(f"restic-first backup {' '.join(args)} {SQLITE} {DUMPS} /srv/other")
 
 
+    # As docs/runbooks/backups.md reaches the bucket through rclone.
+    RCLONE = " ".join([
+        "RCLONE_CONFIG=/dev/null",
+        "RCLONE_CONFIG_B2_TYPE=s3",
+        "RCLONE_CONFIG_B2_PROVIDER=Other",
+        "RCLONE_CONFIG_B2_ENDPOINT=http://127.0.0.1:7070",
+        "RCLONE_CONFIG_B2_REGION=us-west-004",
+        "RCLONE_CONFIG_B2_ACCESS_KEY_ID=test-key-id",
+        "RCLONE_CONFIG_B2_SECRET_ACCESS_KEY=test/secret+key",
+        "RCLONE_CONFIG_B2_NO_CHECK_BUCKET=true",
+    ])
+
+    machine.wait_for_open_port(7070)
+    machine.succeed(f"{RCLONE} rclone backend versioning b2:bucket Enabled")
+
     machine.wait_for_unit("autobrr.service")
     machine.wait_for_open_port(7474)
     machine.wait_for_unit("miniflux.service")
@@ -192,6 +249,42 @@
             backup(job)
             passed, log = restore_test(job)
             assert passed == TESTS, log
+
+    with subtest("a repository with its own password and credentials uses only those"):
+        first = "restic -r /srv/restic/first --no-cache cat config"
+        second = "restic -r s3:http://127.0.0.1:7070/bucket/restic --no-cache cat config"
+        key = "AWS_DEFAULT_REGION=us-west-004 AWS_ACCESS_KEY_ID=test-key-id AWS_SECRET_ACCESS_KEY"
+        machine.succeed(
+            f"RESTIC_PASSWORD=not-a-real-password {first}",
+            f"RESTIC_PASSWORD=another-password {key}=test/secret+key {second}",
+        )
+        # 12 is restic's exit code for a wrong password.
+        for command in [
+            f"RESTIC_PASSWORD=another-password {first}",
+            f"RESTIC_PASSWORD=not-a-real-password {key}=test/secret+key {second}",
+        ]:
+            code, output = machine.execute(f"{command} 2>&1")
+            assert code == 12, output
+        # So the runs above passed because the credentials reached them.
+        machine.fail(f"RESTIC_PASSWORD=another-password {key}=wrong timeout 60 {second}")
+        for unit in ["restic-backups", "restic-restore-test"]:
+            files = {
+                job: machine.succeed(f"systemctl show -P EnvironmentFiles {unit}-{job}.service").strip()
+                for job in ["first", "second"]
+            }
+            assert files["first"] == "" and "env" in files["second"], files
+
+    with subtest("files deleted from the bucket come back as they were at an earlier time"):
+        # Also the one use here of the command that reads the credentials itself.
+        machine.succeed("restic-second cat config", "sleep 2")
+        before = machine.succeed("date -u +%Y-%m-%dT%H:%M:%SZ").strip()
+        machine.succeed("sleep 2", f"{RCLONE} rclone delete b2:bucket")
+        machine.fail("restic-second cat config")
+        machine.succeed(
+            f"{RCLONE} RCLONE_S3_VERSION_AT={before} RESTIC_PASSWORD=another-password "
+            "restic -r rclone:b2:bucket/restic --no-lock --no-cache restore latest --target /tmp/earlier"
+        )
+        assert machine.succeed("cat /tmp/earlier/srv/other/file").strip() == "other-state"
 
     with subtest("a dump kept from an earlier night is accepted"):
         machine.succeed(f"rm -f {DUMPS}/all.prev.sql", f"mv {DUMPS}/all.sql {DUMPS}/all.prev.sql")

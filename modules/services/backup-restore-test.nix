@@ -368,6 +368,7 @@ in
           job: _:
           let
             backupUnit = "restic-backups-${job}";
+            inherit (config.services.restic.backups.${job}) environmentFile;
           in
           lib.nameValuePair "restic-restore-test-${job}" {
             description = "Test that the ${job} backup restores";
@@ -407,6 +408,9 @@ in
               CacheDirectory = backupUnit;
               CacheDirectoryMode = "0700";
               PrivateTmp = true;
+            }
+            // lib.optionalAttrs (environmentFile != null) {
+              EnvironmentFile = environmentFile;
             };
           }
         ) cfg.repositories;
