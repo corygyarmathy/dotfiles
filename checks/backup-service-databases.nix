@@ -5,10 +5,10 @@
 # that the rest of its directory still does too, and that a copy taken as root
 # leaves nothing behind that the service cannot write to.
 #
-# Jellyfin and Kavita run for real, so their paths and tables are the ones
-# those programs create. The others are containers and cannot run in this
-# harness: a stand-in database is made where their module says it is, so this
-# does not prove that the program puts it there.
+# Jellyfin runs for real, so its path and table are the ones it creates. The
+# others are containers and cannot run in this harness: a stand-in database is
+# made where their module says it is, so this does not prove that the program
+# puts it there.
 {
   name = "backup-service-databases";
 
@@ -22,7 +22,6 @@
         ../modules/services/media-stack/cleanuparr.nix
         ../modules/services/media-stack/jellyfin.nix
         ../modules/services/media-stack/jellyfin-recordings.nix
-        ../modules/services/media-stack/kavita.nix
         ../modules/services/media-stack/maintainerr.nix
         ../modules/services/media-stack/media-stack.nix
         ../modules/services/media-stack/prowlarr.nix
@@ -31,11 +30,7 @@
         ../modules/services/media-stack/sonarr.nix
         ../modules/services/nas-storage.nix
         (import ./stub-secrets.nix {
-          secrets = {
-            "backups/restic/password" = "not-a-real-password";
-            "media-stack/kavita/token-key" =
-              "not-a-real-key-but-long-enough-for-kavita-to-accept-it-as-one-0123456789-0123456789-0123456789";
-          };
+          secrets."backups/restic/password" = "not-a-real-password";
         })
       ];
 
@@ -61,7 +56,6 @@
         bazarr.enable = true;
         cleanuparr.enable = true;
         jellyfin.enable = true;
-        kavita.enable = true;
         maintainerr.enable = true;
         prowlarr.enable = true;
         radarr.enable = true;
@@ -73,7 +67,6 @@
           paths = [
             "/srv/arr"
             "/var/lib/jellyfin"
-            "/var/lib/kavita"
           ];
           repositories.first.repository = "/srv/restic/first";
         };
@@ -93,7 +86,7 @@
 
       DATABASES = json.loads('${builtins.toJSON backup.sqliteDatabases}')
       TABLES = json.loads('${builtins.toJSON backup.sqliteTables}')
-      REAL = {"jellyfin": "jellyfin", "kavita": "kavita"}
+      REAL = {"jellyfin": "jellyfin"}
       STAND_INS = sorted(set(DATABASES) - set(REAL))
 
 
@@ -117,7 +110,7 @@
           ], STAND_INS
           assert set(TABLES) == set(DATABASES), TABLES
 
-      with subtest("Jellyfin and Kavita create the declared database and tables"):
+      with subtest("Jellyfin creates the declared database and table"):
           for name in REAL:
               machine.wait_for_unit(f"{name}.service")
               for table in TABLES[name]:
@@ -149,7 +142,7 @@
 
       with subtest("each copy is in the snapshot, and only the live database is left out"):
           # With its service stopped, so the copy is what creates and removes
-          # the WAL. Jellyfin and Kavita hold theirs open.
+          # the WAL. Jellyfin holds its own open.
           machine.succeed("systemctl start restic-backups-first.service")
           machine.succeed("systemctl show -P Result restic-backups-first.service | grep -x success")
           files = set(machine.succeed("restic-first ls latest").splitlines())
@@ -220,7 +213,7 @@
           for name in STAND_INS:
               assert f"{name}: passed" in output, output
           for name in REAL:
-              # Neither has been set up, so its own table may be empty. Anything
+              # It has not been set up, so its own table may be empty. Anything
               # else would be a failure to restore it.
               assert f"{name}: passed" in output or f"{TABLES[name][0]} has no rows" in output, output
     '';

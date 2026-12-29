@@ -225,7 +225,6 @@ service uses. The rest of the service's directory is at its usual path.
 | `bazarr`      | `podman-bazarr.service`      | `/srv/arr/bazarr/db/bazarr.db`            |
 | `cleanuparr`  | `podman-cleanuparr.service`  | `/srv/arr/cleanuparr/cleanuparr.db`       |
 | `jellyfin`    | `jellyfin.service`           | `/var/lib/jellyfin/data/jellyfin.db`      |
-| `kavita`      | `kavita.service`             | `/var/lib/kavita/config/kavita.db`        |
 | `maintainerr` | `podman-maintainerr.service` | `/srv/arr/maintainerr/maintainerr.sqlite` |
 | `prowlarr`    | `podman-prowlarr.service`    | `/srv/arr/prowlarr/prowlarr.db`           |
 | `radarr`      | `podman-radarr.service`      | `/srv/arr/radarr/radarr.db`               |
