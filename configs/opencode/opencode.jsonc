@@ -52,15 +52,44 @@
       // explicit operator confirmation (AGENTS.md).
       "* --target-host*": "ask",
 
-      // Destructive / irreversible operations, with and without sudo. Kept
-      // broad even though it also matches benign cases (e.g. `rm -rf /tmp/...`):
-      // an agent running these is far worse than the rare legitimate need.
-      // Host stop/reboot is likewise denied - scheduled maintenance runs via
-      // the fleet's timers, not through opencode.
-      "rm -rf /": "deny",
-      "rm -rf /*": "deny",
-      "rm -rf / *": "deny",
-      "rm -rf --no-preserve-root*": "deny",
+      // Deleting is allowed: agents clean up scratch directories and worktrees
+      // all day. What is denied is what would hurt: the root, the home
+      // directory, and the folders in it that no Git remote holds.
+      //
+      // `*` here is any text, never a literal star, so "rm -rf /*" would match
+      // every absolute path. `?` is one character, which covers a real `/*`.
+      "rm -* /": "deny",
+      "rm -* / *": "deny",
+      "rm -* /?": "deny",
+      "rm *--no-preserve-root*": "deny",
+      "rm -* ~": "deny",
+      "rm -* ~/": "deny",
+      "rm -* ~/?": "deny",
+      "rm -* ~ *": "deny",
+      "rm -* $HOME": "deny",
+      "rm -* $HOME/": "deny",
+      "rm -* $HOME/?": "deny",
+      "rm -* $HOME *": "deny",
+      "rm -* /home/coryg": "deny",
+      "rm -* /home/coryg/": "deny",
+      "rm -* /home/coryg/?": "deny",
+      "rm -* /home/coryg *": "deny",
+      "rm -* ~/Documents*": "deny",
+      "rm -* $HOME/Documents*": "deny",
+      "rm -* /home/coryg/Documents*": "deny",
+      "rm -* ~/OneDrive*": "deny",
+      "rm -* $HOME/OneDrive*": "deny",
+      "rm -* /home/coryg/OneDrive*": "deny",
+      "rm -* ~/.ssh*": "deny",
+      "rm -* $HOME/.ssh*": "deny",
+      "rm -* /home/coryg/.ssh*": "deny",
+      "rm -* ~/.config/sops*": "deny",
+      "rm -* $HOME/.config/sops*": "deny",
+      "rm -* /home/coryg/.config/sops*": "deny",
+
+      // Destructive / irreversible operations, with and without sudo. Host
+      // stop/reboot is likewise denied - scheduled maintenance runs via the
+      // fleet's timers, not through opencode.
       "sudo rm -rf *": "deny",
       "dd *": "deny",
       "sudo dd *": "deny",
