@@ -30,40 +30,8 @@
               --replace-fail '.force_renegotiation_info = 1,' '.force_renegotiation_info = 0,'
           '';
         });
-
-        # TEMPORARY: aiopyarr (Home Assistant's radarr and sonarr, homelab01)
-        # is tested with aresponses, which pulls in pytest-asyncio 0.26. That
-        # reads a pytest internal that 9.2 removed, so no test is collected and
-        # the build fails. nixpkgs keeps pytest 9.1 for such packages, and
-        # already runs aresponses' own tests with it (4cd0b1a82); this does the
-        # same. The fallback is for a lock from before that hook existed. Delete
-        # once nixpkgs' aiopyarr builds without it.
-        aiopyarr = pyPrev.aiopyarr.override {
-          pytestCheckHook = pyFinal.pytest9_1CheckHook or pyFinal.pytestCheckHook;
-        };
-
-        # TEMPORARY: hid-parser (Solaar, xps15) asks for flit-core <4 and
-        # nixpkgs moved to 4.2. Same pin as the open fix, nixpkgs#607160; the
-        # fallback is for a lock from before flit-core_3 existed. Delete once
-        # that is in the channel.
-        # https://github.com/NixOS/nixpkgs/pull/607160
-        hid-parser = pyPrev.hid-parser.override {
-          flit-core = pyFinal.flit-core_3 or pyFinal.flit-core;
-        };
       })
     ];
-
-    # TEMPORARY: nixpkgs has Hex 3.4.0; ./anomaly-hex.nix is the package.nix
-    # from the open bump to 3.9.1 (nixpkgs#595970, head fa8e6ef), copied
-    # verbatim. A plain overrideAttrs is not enough: the bump also adds a
-    # postPatch, serial tests and dlopen'd X11 libraries. Once nixpkgs carries
-    # 3.9.1 or newer this falls back to it on its own; delete it then.
-    # https://github.com/NixOS/nixpkgs/pull/595970
-    anomaly-hex =
-      if final.lib.versionAtLeast prev.anomaly-hex.version "3.9.1" then
-        prev.anomaly-hex
-      else
-        final.callPackage ./anomaly-hex.nix { };
 
     # TEMPORARY: on resume the kernel console can take the screens with a
     # different CRTC for each connector than Hyprland had. aquamarine 0.16.0
@@ -104,34 +72,6 @@
         ./hyprland-touch-move-without-monitor.patch
       ];
     });
-
-    # TEMPORARY: nixpkgs now checks that a Python application's pname matches
-    # its metadata, and Proton's calls itself proton-vpn-gtk-app. Skips the
-    # check, as the open fix does. Delete once that is in the channel.
-    # https://github.com/NixOS/nixpkgs/pull/607213
-    proton-vpn = prev.proton-vpn.overrideAttrs { dontCheckPythonMetadata = true; };
-
-    # TEMPORARY: since nixpkgs 58d0d3e (2026-11-24) hadolint's dependencies
-    # fail Cabal's bounds check against GHC 9.12's boot packages:
-    # language-docker 16.0.0 wants time <1.14 (GHC ships 1.14) and spdx
-    # 1.1.0.1 excludes Cabal-syntax 3.14. Both build and pass their test
-    # suites with the bounds dropped. Scoped to hadolint rather than
-    # haskellPackages so nothing else rebuilds. Delete once
-    # `nix path-info --store https://cache.nixos.org` finds the unpatched
-    # pkgs.hadolint outPath, i.e. upstream has fixed the bounds.
-    hadolint =
-      let
-        hl = final.haskell.lib.compose;
-        haskellPackages = prev.haskellPackages.override (old: {
-          overrides = final.lib.composeExtensions (old.overrides or (_: _: { })) (
-            _hfinal: hprev: {
-              language-docker = hl.doJailbreak hprev.language-docker;
-              spdx = hl.doJailbreak hprev.spdx;
-            }
-          );
-        });
-      in
-      hl.justStaticExecutables haskellPackages.hadolint;
   };
 
   # Access stable packages via pkgs.stable
